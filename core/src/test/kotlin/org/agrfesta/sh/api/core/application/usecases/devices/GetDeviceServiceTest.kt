@@ -1,6 +1,5 @@
 package org.agrfesta.sh.api.core.application.usecases.devices
 
-import arrow.core.left
 import arrow.core.right
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
@@ -8,29 +7,24 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import org.agrfesta.sh.api.core.application.ports.outbounds.alerts.AlertsRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DeviceBatteryRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DeviceViewRepository
-import org.agrfesta.sh.api.core.domain.alerts.AlertStatus
+import org.agrfesta.sh.api.core.domain.alerts.AlertLifecycle
 import org.agrfesta.sh.api.core.domain.alerts.AlertTarget
 import org.agrfesta.sh.api.core.domain.alerts.AlertType
-import org.agrfesta.sh.api.core.domain.failures.AlertRepositoryError
 import org.agrfesta.sh.api.domain.aDeviceView
 import org.agrfesta.sh.api.domain.anAlert
+import org.agrfesta.sh.api.utils.FakeAlertsRepository
+import org.agrfesta.sh.api.utils.FakeDeviceBatteryRepository
 import org.junit.jupiter.api.Test
+import java.time.Instant
 import java.util.UUID
 
 class GetDeviceServiceTest {
     private val deviceViewRepository: DeviceViewRepository = mockk()
-    private val deviceBatteryRepository: DeviceBatteryRepository = mockk()
-    private val alertsRepository: AlertsRepository = mockk()
+    private val deviceBatteryRepository = FakeDeviceBatteryRepository()
+    private val alertsRepository = FakeAlertsRepository()
 
     private val sut = GetDeviceService(deviceViewRepository, deviceBatteryRepository, alertsRepository)
-
-    init {
-        every { deviceBatteryRepository.findBy(any()) } returns null.right()
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns emptyList<Nothing>().right()
-    }
 
     @Test
     fun `execute() returns the device view the repository returns`() {
@@ -53,7 +47,7 @@ class GetDeviceServiceTest {
         val deviceId = UUID.randomUUID()
         val view = aDeviceView(uuid = deviceId, batteryLevel = null)
         every { deviceViewRepository.findById(deviceId) } returns view.right()
-        every { deviceBatteryRepository.findBy(view) } returns 64.right()
+        deviceBatteryRepository.givenBatteryLevel(view, 64)
 
         // When
         val result = sut.execute(deviceId).shouldBeRight()
@@ -70,8 +64,7 @@ class GetDeviceServiceTest {
         val deviceId = UUID.randomUUID()
         val view = aDeviceView(uuid = deviceId)
         every { deviceViewRepository.findById(deviceId) } returns view.right()
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns
-            listOf(anAlert(type = AlertType.BATTERY_LOW, target = AlertTarget.Device(deviceId))).right()
+        alertsRepository.givenAlert(anAlert(type = AlertType.BATTERY_LOW, target = AlertTarget.Device(deviceId)))
 
         // When
         val result = sut.execute(deviceId).shouldBeRight()
@@ -88,16 +81,17 @@ class GetDeviceServiceTest {
         val deviceId = UUID.randomUUID()
         val view = aDeviceView(uuid = deviceId)
         every { deviceViewRepository.findById(deviceId) } returns view.right()
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns listOf(
+        alertsRepository.givenAlert(
             anAlert(target = AlertTarget.Device(UUID.randomUUID())),
-            anAlert(target = AlertTarget.Global)
-        ).right()
+            anAlert(target = AlertTarget.Global),
+            anAlert(target = AlertTarget.Device(deviceId), lifecycle = AlertLifecycle.Resolved(Instant.now()))
+        )
 
         // When
         val result = sut.execute(deviceId).shouldBeRight()
 
         // Then
-        withClue("activeAlerts") {
+        withClue("activeAlerts should ignore the open alerts of other targets and the resolved alerts") {
             result.activeAlerts shouldBe emptySet<AlertType>()
         }
     }
@@ -108,7 +102,7 @@ class GetDeviceServiceTest {
         val deviceId = UUID.randomUUID()
         val view = aDeviceView(uuid = deviceId)
         every { deviceViewRepository.findById(deviceId) } returns view.right()
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns AlertRepositoryError.left()
+        alertsRepository.givenReadFails()
 
         // When
         val result = sut.execute(deviceId).shouldBeRight()

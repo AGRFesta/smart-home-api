@@ -1,24 +1,24 @@
 package org.agrfesta.sh.api.core.application.usecases.alerts
 
-import arrow.core.right
 import io.kotest.assertions.arrow.core.shouldBeRight
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.property.Arb
 import io.kotest.property.arbitrary.enum
 import io.kotest.property.checkAll
-import io.mockk.every
-import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.runBlocking
-import org.agrfesta.sh.api.core.application.ports.outbounds.alerts.AlertsRepository
+import org.agrfesta.sh.api.core.domain.alerts.AlertLifecycle
 import org.agrfesta.sh.api.core.domain.alerts.AlertStatus
 import org.agrfesta.sh.api.domain.anAlert
+import org.agrfesta.sh.api.utils.FakeAlertsRepository
 import org.agrfesta.test.annotations.PropertyBasedTest
 import org.agrfesta.test.property.pbtConfig
 import org.junit.jupiter.api.Test
+import java.time.Instant
 
 class GetAlertsServiceTest {
-    private val alertsRepository: AlertsRepository = mockk()
+    private val alertsRepository = FakeAlertsRepository()
 
     private val sut = GetAlertsService(alertsRepository)
 
@@ -26,14 +26,16 @@ class GetAlertsServiceTest {
     fun `execute() defaults to the OPEN alerts when no status is given`() {
         // Given
         val openAlerts = listOf(anAlert(), anAlert())
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns openAlerts.right()
+        alertsRepository.givenAlert(*openAlerts.toTypedArray())
+        alertsRepository.givenAlert(anAlert(lifecycle = AlertLifecycle.Resolved(Instant.now())))
 
         // When
         val result = sut.execute().shouldBeRight()
 
         // Then
-        result.shouldContainExactly(openAlerts)
-        verify { alertsRepository.getAlerts(AlertStatus.OPEN) }
+        withClue("with no status the result should hold the OPEN alerts only") {
+            result.shouldContainExactlyInAnyOrder(openAlerts)
+        }
     }
 
     @PropertyBasedTest
@@ -42,13 +44,21 @@ class GetAlertsServiceTest {
         runBlocking {
             checkAll(pbtConfig, Arb.enum<AlertStatus>()) { status ->
                 // Given
-                every { alertsRepository.getAlerts(status) } returns listOf(anAlert()).right()
+                val openAlert = anAlert(lifecycle = AlertLifecycle.Open)
+                val resolvedAlert = anAlert(lifecycle = AlertLifecycle.Resolved(Instant.now()))
+                val repository = FakeAlertsRepository().apply { givenAlert(openAlert, resolvedAlert) }
+                val expected = when (status) {
+                    AlertStatus.OPEN -> openAlert
+                    AlertStatus.RESOLVED -> resolvedAlert
+                }
 
                 // When
-                sut.execute(status)
+                val result = GetAlertsService(repository).execute(status).shouldBeRight()
 
                 // Then
-                verify { alertsRepository.getAlerts(status) }
+                withClue("the result should hold the alerts with status $status only") {
+                    result.shouldContainExactly(expected)
+                }
             }
         }
     }
