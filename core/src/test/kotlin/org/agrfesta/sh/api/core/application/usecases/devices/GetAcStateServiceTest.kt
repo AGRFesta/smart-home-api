@@ -11,7 +11,6 @@ import io.mockk.every
 import io.mockk.mockk
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.AirConditioner
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DeviceDriver
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.AcFanSpeed
@@ -25,11 +24,12 @@ import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
 import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.NotAnAirConditioner
 import org.agrfesta.sh.api.domain.aDevice
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class GetAcStateServiceTest {
-    private val devicesRepository: DevicesRepository = mockk()
+    private val devicesRepository = FakeDevicesRepository()
 
     @Test
     fun `execute() builds the driver via the matching factory and returns its control state`() {
@@ -47,7 +47,7 @@ class GetAcStateServiceTest {
             every { provider } returns Provider.HON
             every { createDevice(device) } returns driver
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = GetAcStateService(devicesRepository, setOf(factory))
 
         // When
@@ -61,7 +61,6 @@ class GetAcStateServiceTest {
     fun `execute() returns DeviceNotFound when the device does not exist`() {
         // Given
         val deviceId = UUID.randomUUID()
-        every { devicesRepository.getDeviceById(deviceId) } returns DeviceNotFound(deviceId).left()
         val sut = GetAcStateService(devicesRepository, deviceFactories = emptySet())
 
         // When
@@ -75,7 +74,8 @@ class GetAcStateServiceTest {
     fun `execute() returns DeviceRepositoryError when the device lookup hits a database error`() {
         // Given
         val deviceId = UUID.randomUUID()
-        every { devicesRepository.getDeviceById(deviceId) } returns DeviceRepositoryError.left()
+        devicesRepository.givenDevice(aDevice(uuid = deviceId, provider = Provider.HON))
+        devicesRepository.givenReadFails()
         val sut = GetAcStateService(devicesRepository, deviceFactories = emptySet())
 
         // When
@@ -93,7 +93,7 @@ class GetAcStateServiceTest {
         val switchBotFactory = mockk<ProviderDevicesFactory> {
             every { provider } returns Provider.SWITCHBOT
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = GetAcStateService(devicesRepository, setOf(switchBotFactory))
 
         // When
@@ -113,7 +113,7 @@ class GetAcStateServiceTest {
             every { provider } returns Provider.HON
             every { createDevice(device) } returns nonAcDriver
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = GetAcStateService(devicesRepository, setOf(factory))
 
         // When
@@ -133,7 +133,7 @@ class GetAcStateServiceTest {
             every { provider } returns Provider.HON
             every { createDevice(device) } returns driver
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = GetAcStateService(devicesRepository, setOf(factory))
 
         // When

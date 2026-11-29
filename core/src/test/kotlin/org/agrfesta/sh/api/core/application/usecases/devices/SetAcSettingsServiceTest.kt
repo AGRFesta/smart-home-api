@@ -11,7 +11,6 @@ import io.mockk.every
 import io.mockk.mockk
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.AirConditioner
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DeviceDriver
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.AcMode
@@ -25,11 +24,12 @@ import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.InvalidAcSetting
 import org.agrfesta.sh.api.core.domain.failures.NotAnAirConditioner
 import org.agrfesta.sh.api.domain.aDevice
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class SetAcSettingsServiceTest {
-    private val devicesRepository: DevicesRepository = mockk()
+    private val devicesRepository = FakeDevicesRepository()
 
     @Test
     fun `execute() builds the driver via the matching factory and applies the settings update`() {
@@ -43,7 +43,7 @@ class SetAcSettingsServiceTest {
             every { provider } returns Provider.HON
             every { createDevice(device) } returns driver
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = SetAcSettingsService(devicesRepository, setOf(factory))
 
         // When / Then
@@ -54,7 +54,6 @@ class SetAcSettingsServiceTest {
     fun `execute() returns DeviceNotFound when the device does not exist`() {
         // Given
         val deviceId = UUID.randomUUID()
-        every { devicesRepository.getDeviceById(deviceId) } returns DeviceNotFound(deviceId).left()
         val sut = SetAcSettingsService(devicesRepository, deviceFactories = emptySet())
 
         // When
@@ -68,7 +67,8 @@ class SetAcSettingsServiceTest {
     fun `execute() returns DeviceRepositoryError when the device lookup hits a database error`() {
         // Given
         val deviceId = UUID.randomUUID()
-        every { devicesRepository.getDeviceById(deviceId) } returns DeviceRepositoryError.left()
+        devicesRepository.givenDevice(aDevice(uuid = deviceId, provider = Provider.HON))
+        devicesRepository.givenReadFails()
         val sut = SetAcSettingsService(devicesRepository, deviceFactories = emptySet())
 
         // When
@@ -86,7 +86,7 @@ class SetAcSettingsServiceTest {
         val switchBotFactory = mockk<ProviderDevicesFactory> {
             every { provider } returns Provider.SWITCHBOT
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = SetAcSettingsService(devicesRepository, setOf(switchBotFactory))
 
         // When
@@ -106,7 +106,7 @@ class SetAcSettingsServiceTest {
             every { provider } returns Provider.HON
             every { createDevice(device) } returns nonAcDriver
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = SetAcSettingsService(devicesRepository, setOf(factory))
 
         // When
@@ -129,7 +129,7 @@ class SetAcSettingsServiceTest {
             every { provider } returns Provider.HON
             every { createDevice(device) } returns driver
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = SetAcSettingsService(devicesRepository, setOf(factory))
 
         // When
@@ -151,7 +151,7 @@ class SetAcSettingsServiceTest {
             every { provider } returns Provider.HON
             every { createDevice(device) } returns driver
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = SetAcSettingsService(devicesRepository, setOf(factory))
 
         // When
