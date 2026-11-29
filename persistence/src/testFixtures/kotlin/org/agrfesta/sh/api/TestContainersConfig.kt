@@ -19,10 +19,17 @@ class TestContainersConfig {
          * Starting them statically implements the Singleton Container pattern: they boot
          * exactly once for the entire JVM/test suite, drastically reducing execution time.
          */
+
+        /** Executions of a statement after which pgjdbc switches to a server-side prepared statement and binary reads. */
+        const val PREPARE_THRESHOLD = 5
+
         val postgres = PostgreSQLContainer<Nothing>(
             DockerImageName.parse("timescale/timescaledb:latest-pg16")
                 .asCompatibleSubstituteFor("postgres")
-        ).apply { start() }
+        ).apply {
+            withUrlParam("prepareThreshold", PREPARE_THRESHOLD.toString())
+            start()
+        }
 
         val redis = RedisContainer(
             DockerImageName.parse("redis:7.0.10-alpine")

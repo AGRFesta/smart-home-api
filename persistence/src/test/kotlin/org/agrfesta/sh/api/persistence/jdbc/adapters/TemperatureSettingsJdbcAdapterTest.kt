@@ -4,11 +4,14 @@ import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.comparables.shouldBeEqualComparingTo
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.every
+import org.agrfesta.sh.api.TestContainersConfig.Companion.PREPARE_THRESHOLD
+import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
 import org.agrfesta.sh.api.domain.aTemperatureInterval
@@ -17,6 +20,8 @@ import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.test.mothers.aRandomTemperature
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataAccessException
 import org.springframework.transaction.annotation.Propagation
@@ -50,7 +55,7 @@ class TemperatureSettingsJdbcAdapterTest : AbstractJdbcAdapterTest() {
 
         val saved = tempSettingsRepo.findSettingByAreaId(area.uuid).shouldNotBeNull()
         saved.areaUuid shouldBe area.uuid
-        saved.defaultTemperature shouldBe setting.defaultTemperature.value
+        saved.defaultTemperature shouldBeEqualComparingTo setting.defaultTemperature.value
         tempIntervalsRepo.findAllByArea(area.uuid).shouldBeEmpty()
     }
 
@@ -88,7 +93,7 @@ class TemperatureSettingsJdbcAdapterTest : AbstractJdbcAdapterTest() {
         sut.createSetting(newSetting).shouldBeRight()
 
         val saved = tempSettingsRepo.findSettingByAreaId(area.uuid).shouldNotBeNull()
-        saved.defaultTemperature shouldBe newTemperature.value
+        saved.defaultTemperature shouldBeEqualComparingTo newTemperature.value
         tempIntervalsRepo.findAllByArea(area.uuid).shouldBeEmpty()
     }
 
@@ -232,8 +237,29 @@ class TemperatureSettingsJdbcAdapterTest : AbstractJdbcAdapterTest() {
 
         val saved = tempSettingsRepo.findSettingByAreaId(area.uuid).shouldNotBeNull()
         saved.areaUuid shouldBe area.uuid
-        saved.defaultTemperature shouldBe setting.defaultTemperature.value
+        saved.defaultTemperature shouldBeEqualComparingTo setting.defaultTemperature.value
         tempIntervalsRepo.findAllByArea(area.uuid).shouldBeEmpty()
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["84", "84.5", "-3.25"])
+    fun `persistAreaTemperatureSetting() Persists a default temperature equal by value whatever the scale`(
+        value: String
+    ) {
+        every { timeProvider.now() } returns Instant.now()
+        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
+        val setting = anAreaTemperatureSetting(
+            areaId = area.uuid,
+            defaultTemperature = Temperature.of(value),
+            temperatureSchedule = emptySet()
+        )
+
+        sut.persistAreaTemperatureSetting(setting).shouldBeRight()
+
+        // Past PREPARE_THRESHOLD executions pgjdbc reads DOUBLE PRECISION in binary form: 84 comes back as 84.0.
+        repeat(PREPARE_THRESHOLD + 1) { tempSettingsRepo.findSettingByAreaId(area.uuid) }
+        val saved = tempSettingsRepo.findSettingByAreaId(area.uuid).shouldNotBeNull()
+        saved.defaultTemperature shouldBeEqualComparingTo setting.defaultTemperature.value
     }
 
     @Test
@@ -248,7 +274,7 @@ class TemperatureSettingsJdbcAdapterTest : AbstractJdbcAdapterTest() {
 
         val saved = tempSettingsRepo.findSettingByAreaId(area.uuid).shouldNotBeNull()
         saved.areaUuid shouldBe area.uuid
-        saved.defaultTemperature shouldBe setting.defaultTemperature.value
+        saved.defaultTemperature shouldBeEqualComparingTo setting.defaultTemperature.value
         tempIntervalsRepo.findAllByArea(area.uuid) shouldHaveSize 2
     }
 
