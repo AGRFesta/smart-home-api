@@ -1,7 +1,5 @@
 package org.agrfesta.sh.api.core.application.usecases.heating
 
-import arrow.core.left
-import arrow.core.right
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
@@ -9,39 +7,32 @@ import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
-import org.agrfesta.sh.api.core.domain.devices.Device
 import org.agrfesta.sh.api.core.domain.devices.Provider
-import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.DevicesUnavailable
 import org.agrfesta.sh.api.core.domain.failures.PropertyRepositoryError
 import org.agrfesta.sh.api.core.domain.heating.SetHeatingEnabledReport
 import org.agrfesta.sh.api.domain.anActuator
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.agrfesta.sh.api.utils.FakePropertyRepository
 import org.junit.jupiter.api.Test
 
 class SetHeatingEnabledServiceTest {
     private val propertyRepository = FakePropertyRepository()
     private val homeStateRefreshPublisher: HomeStateRefreshPublisher = mockk(relaxUnitFun = true)
-    private val devicesRepository: DevicesRepository = mockk()
+    private val devicesRepository = FakeDevicesRepository()
     private val factory: ProviderDevicesFactory = mockk {
         every { provider } returns Provider.SWITCHBOT
     }
-    private val registeredDevices = mutableListOf<Device>()
     private val sut = SetHeatingEnabledService(
         propertyRepository,
         homeStateRefreshPublisher,
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         HeatingActuationLock()
     )
-
-    init {
-        every { devicesRepository.getAll() } answers { registeredDevices.toList().right() }
-    }
 
     @Test fun `execute() saves heating_enabled as true when heating is enabled`() {
         // Given
@@ -209,7 +200,7 @@ class SetHeatingEnabledServiceTest {
         // Given
         propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
         val heater = givenRegisteredHeater()
-        every { devicesRepository.getAll() } returns DeviceRepositoryError.left()
+        devicesRepository.givenReadFails()
 
         // When
         val result = sut.execute(false)
@@ -232,7 +223,7 @@ class SetHeatingEnabledServiceTest {
     private fun givenRegisteredHeater(status: ActuatorStatus = ActuatorStatus.ON): FakeHeater {
         val heater = FakeHeater(status = status)
         val record = anActuator(uuid = heater.uuid)
-        registeredDevices.add(record)
+        devicesRepository.givenDevice(record)
         every { factory.createDevice(record) } returns heater
         return heater
     }

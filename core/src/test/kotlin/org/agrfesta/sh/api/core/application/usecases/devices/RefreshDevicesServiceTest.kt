@@ -12,26 +12,24 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import org.agrfesta.sh.api.core.application.ports.outbounds.RandomGenerator
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesProvider
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.domain.devices.Device
 import org.agrfesta.sh.api.core.domain.devices.DeviceStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.devices.ProviderDeviceData
-import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.DevicesProviderError
 import org.agrfesta.sh.api.core.domain.failures.RefreshDevicesError
 import org.agrfesta.sh.api.domain.aDevice
 import org.agrfesta.sh.api.domain.aProviderDeviceData
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 
 class RefreshDevicesServiceTest {
-    private val devicesRepository: DevicesRepository = mockk()
+    private val devicesRepository = FakeDevicesRepository()
     private val randomGenerator: RandomGenerator = mockk()
     private val provider: DevicesProvider = mockk()
 
@@ -39,17 +37,14 @@ class RefreshDevicesServiceTest {
 
     @BeforeEach
     fun setUp() {
-        every { devicesRepository.getAll() } returns emptyList<Device>().right()
         every { provider.getAllDevices() } returns emptyList<ProviderDeviceData>().right()
-        every { devicesRepository.update(any()) } returns Unit.right()
-        every { devicesRepository.create(any(), any(), any()) } returns Unit.right()
-        every { randomGenerator.uuid() } returns UUID.randomUUID()
+        every { randomGenerator.uuid() } answers { UUID.randomUUID() }
     }
 
     @Test
     fun `execute() returns RefreshDevicesError when DevicesRepository getAll() fails`() {
         // Given
-        every { devicesRepository.getAll() } returns DeviceRepositoryError.left()
+        devicesRepository.givenReadFails()
 
         // When
         val result = sut.execute()
@@ -61,7 +56,6 @@ class RefreshDevicesServiceTest {
     @Test
     fun `execute() returns empty result when no stored devices and provider returns empty list`() {
         // Given
-        every { devicesRepository.getAll() } returns emptyList<Device>().right()
         every { provider.getAllDevices() } returns emptyList<ProviderDeviceData>().right()
 
         // When
@@ -94,7 +88,6 @@ class RefreshDevicesServiceTest {
         val generatedUuid = UUID.randomUUID()
         every { provider.getAllDevices() } returns listOf(newDeviceData).right()
         every { randomGenerator.uuid() } returns generatedUuid
-        every { devicesRepository.create(generatedUuid, newDeviceData, any()) } returns Unit.right()
 
         // When
         val result = sut.execute().shouldBeRight()
@@ -105,6 +98,11 @@ class RefreshDevicesServiceTest {
         }
         result.updatedDevices.shouldBeEmpty()
         result.detachedDevices.shouldBeEmpty()
+        withClue("the new device should be stored PAIRED under the generated UUID") {
+            devicesRepository.storedDevices().shouldContainExactly(
+                Device(uuid = generatedUuid, providerData = newDeviceData, status = DeviceStatus.PAIRED)
+            )
+        }
     }
 
     @Test
@@ -116,7 +114,12 @@ class RefreshDevicesServiceTest {
             provider = providerDeviceData.provider,
             status = DeviceStatus.PAIRED
         )
-        every { devicesRepository.getAll() } returns listOf(storedDevice).right()
+        val expectedUpdatedDevice = storedDevice.copy(
+            name = providerDeviceData.name,
+            status = DeviceStatus.PAIRED,
+            model = providerDeviceData.model
+        )
+        devicesRepository.givenDevice(storedDevice)
         every { provider.getAllDevices() } returns listOf(providerDeviceData).right()
 
         // When
@@ -125,15 +128,12 @@ class RefreshDevicesServiceTest {
         // Then
         result.newDevices.shouldBeEmpty()
         withClue("updatedDevices should contain the stored device with refreshed name, PAIRED status and model") {
-            result.updatedDevices.shouldContainExactly(
-                storedDevice.copy(
-                    name = providerDeviceData.name,
-                    status = DeviceStatus.PAIRED,
-                    model = providerDeviceData.model
-                )
-            )
+            result.updatedDevices.shouldContainExactly(expectedUpdatedDevice)
         }
         result.detachedDevices.shouldBeEmpty()
+        withClue("the stored device should be updated with refreshed name, PAIRED status and model") {
+            devicesRepository.storedDevice(storedDevice.uuid) shouldBe expectedUpdatedDevice
+        }
     }
 
     @Test
@@ -143,7 +143,6 @@ class RefreshDevicesServiceTest {
         val generatedUuid = UUID.randomUUID()
         every { provider.getAllDevices() } returns listOf(newDeviceData).right()
         every { randomGenerator.uuid() } returns generatedUuid
-        every { devicesRepository.create(generatedUuid, newDeviceData, any()) } returns Unit.right()
 
         // When
         val result = sut.execute().shouldBeRight()
@@ -163,7 +162,7 @@ class RefreshDevicesServiceTest {
             provider = providerDeviceData.provider,
             status = DeviceStatus.PAIRED
         )
-        every { devicesRepository.getAll() } returns listOf(storedDevice).right()
+        devicesRepository.givenDevice(storedDevice)
         every { provider.getAllDevices() } returns listOf(providerDeviceData).right()
 
         // When
@@ -179,7 +178,8 @@ class RefreshDevicesServiceTest {
     fun `execute() returns detached devices when a stored device is absent from all providers`() {
         // Given
         val storedDevice = aDevice(status = DeviceStatus.PAIRED)
-        every { devicesRepository.getAll() } returns listOf(storedDevice).right()
+        val expectedDetachedDevice = storedDevice.copy(status = DeviceStatus.DETACHED)
+        devicesRepository.givenDevice(storedDevice)
         every { provider.getAllDevices() } returns emptyList<ProviderDeviceData>().right()
 
         // When
@@ -189,7 +189,10 @@ class RefreshDevicesServiceTest {
         result.newDevices.shouldBeEmpty()
         result.updatedDevices.shouldBeEmpty()
         withClue("detachedDevices should contain the stored device marked as DETACHED") {
-            result.detachedDevices.shouldContainExactly(storedDevice.copy(status = DeviceStatus.DETACHED))
+            result.detachedDevices.shouldContainExactly(expectedDetachedDevice)
+        }
+        withClue("the stored device should be updated as DETACHED") {
+            devicesRepository.storedDevice(storedDevice.uuid) shouldBe expectedDetachedDevice
         }
     }
 
@@ -202,7 +205,7 @@ class RefreshDevicesServiceTest {
             provider = providerDeviceData.provider,
             status = DeviceStatus.DETACHED
         )
-        every { devicesRepository.getAll() } returns listOf(detachedDevice).right()
+        devicesRepository.givenDevice(detachedDevice)
         every { provider.getAllDevices() } returns listOf(providerDeviceData).right()
 
         // When
@@ -236,11 +239,10 @@ class RefreshDevicesServiceTest {
         val storedOrphanDevice = aDevice(status = DeviceStatus.PAIRED)
         val providerA: DevicesProvider = mockk()
         val providerB: DevicesProvider = mockk()
-        every { devicesRepository.getAll() } returns listOf(storedMatchingDevice, storedOrphanDevice).right()
+        devicesRepository.givenDevice(storedMatchingDevice, storedOrphanDevice)
         every { providerA.getAllDevices() } returns listOf(newDeviceData).right()
         every { providerB.getAllDevices() } returns listOf(existingDeviceData).right()
         every { randomGenerator.uuid() } returns generatedUuid
-        every { devicesRepository.create(generatedUuid, newDeviceData, any()) } returns Unit.right()
         val sut = RefreshDevicesService(devicesRepository, setOf(providerA, providerB), randomGenerator)
 
         // When
@@ -272,7 +274,7 @@ class RefreshDevicesServiceTest {
         val generatedUuid = UUID.randomUUID()
         val throwingProvider: DevicesProvider = mockk()
         val workingProvider: DevicesProvider = mockk()
-        every { devicesRepository.getAll() } returns listOf(storedDeviceOfThrowingProvider).right()
+        devicesRepository.givenDevice(storedDeviceOfThrowingProvider)
         every { throwingProvider.getAllDevices() } throws RuntimeException("provider driver failure")
         every { workingProvider.getAllDevices() } returns listOf(newDeviceData).right()
         every { randomGenerator.uuid() } returns generatedUuid
@@ -315,7 +317,7 @@ class RefreshDevicesServiceTest {
         // Given
         val newDeviceData = aProviderDeviceData()
         every { provider.getAllDevices() } returns listOf(newDeviceData).right()
-        every { devicesRepository.create(any(), newDeviceData, any()) } returns DeviceRepositoryError.left()
+        devicesRepository.givenCreateFails(newDeviceData)
 
         // When
         val result = sut.execute().shouldBeRight()
@@ -334,8 +336,7 @@ class RefreshDevicesServiceTest {
         val successUuid = UUID.randomUUID()
         every { provider.getAllDevices() } returns listOf(failingDeviceData, successDeviceData).right()
         every { randomGenerator.uuid() } returnsMany listOf(UUID.randomUUID(), successUuid)
-        every { devicesRepository.create(any(), failingDeviceData, any()) } returns DeviceRepositoryError.left()
-        every { devicesRepository.create(successUuid, successDeviceData, any()) } returns Unit.right()
+        devicesRepository.givenCreateFails(failingDeviceData)
 
         // When
         val result = sut.execute().shouldBeRight()
@@ -344,6 +345,11 @@ class RefreshDevicesServiceTest {
         withClue("only the successfully persisted device should be in newDevices") {
             result.newDevices.shouldContainExactly(Device(uuid = successUuid, providerData = successDeviceData))
         }
+        withClue("the device after the failed create should still be stored") {
+            devicesRepository.storedDevices().shouldContainExactly(
+                Device(uuid = successUuid, providerData = successDeviceData)
+            )
+        }
     }
 
     @Test
@@ -351,15 +357,14 @@ class RefreshDevicesServiceTest {
         // Given
         val storedDevice = aDevice(status = DeviceStatus.PAIRED)
         val expectedDetachedDevice = storedDevice.copy(status = DeviceStatus.DETACHED)
-        every { devicesRepository.getAll() } returns listOf(storedDevice).right()
+        devicesRepository.givenDevice(storedDevice)
         every { provider.getAllDevices() } returns emptyList<ProviderDeviceData>().right()
-        every { devicesRepository.update(expectedDetachedDevice) } returns DeviceRepositoryError.left()
+        devicesRepository.givenUpdateFails()
 
         // When
         val result = sut.execute().shouldBeRight()
 
         // Then
-        verify { devicesRepository.update(expectedDetachedDevice) }
         withClue("detachedDevices should still contain the device even when update fails") {
             result.detachedDevices.shouldContainExactly(expectedDetachedDevice)
         }
@@ -376,10 +381,9 @@ class RefreshDevicesServiceTest {
             provider = Provider.SWITCHBOT
         )
         val generatedUuid = UUID.randomUUID()
-        every { devicesRepository.getAll() } returns listOf(storedSwitchbotDevice).right()
+        devicesRepository.givenDevice(storedSwitchbotDevice)
         every { provider.getAllDevices() } returns listOf(netatmoDeviceData).right()
         every { randomGenerator.uuid() } returns generatedUuid
-        every { devicesRepository.create(generatedUuid, netatmoDeviceData, any()) } returns Unit.right()
 
         // When
         val result = sut.execute().shouldBeRight()
@@ -398,7 +402,7 @@ class RefreshDevicesServiceTest {
             providerId = netatmoDeviceData.deviceProviderId,
             provider = Provider.SWITCHBOT
         )
-        every { devicesRepository.getAll() } returns listOf(storedSwitchbotDevice).right()
+        devicesRepository.givenDevice(storedSwitchbotDevice)
         every { provider.getAllDevices() } returns listOf(netatmoDeviceData).right()
 
         // When
@@ -416,7 +420,7 @@ class RefreshDevicesServiceTest {
         val sharedProviderId = aProviderDeviceData().deviceProviderId
         val storedSwitchbotDevice = aDevice(providerId = sharedProviderId, provider = Provider.SWITCHBOT)
         val netatmoDeviceData = aProviderDeviceData(providerId = sharedProviderId, provider = Provider.NETATMO)
-        every { devicesRepository.getAll() } returns listOf(storedSwitchbotDevice).right()
+        devicesRepository.givenDevice(storedSwitchbotDevice)
         every { provider.getAllDevices() } returns listOf(netatmoDeviceData).right()
 
         // When
@@ -442,15 +446,14 @@ class RefreshDevicesServiceTest {
             status = DeviceStatus.PAIRED,
             model = providerDeviceData.model
         )
-        every { devicesRepository.getAll() } returns listOf(storedDevice).right()
+        devicesRepository.givenDevice(storedDevice)
         every { provider.getAllDevices() } returns listOf(providerDeviceData).right()
-        every { devicesRepository.update(expectedUpdatedDevice) } returns DeviceRepositoryError.left()
+        devicesRepository.givenUpdateFails()
 
         // When
         val result = sut.execute().shouldBeRight()
 
         // Then
-        verify { devicesRepository.update(expectedUpdatedDevice) }
         withClue("updatedDevices should still contain the device even when update fails") {
             result.updatedDevices.shouldContainExactly(expectedUpdatedDevice)
         }

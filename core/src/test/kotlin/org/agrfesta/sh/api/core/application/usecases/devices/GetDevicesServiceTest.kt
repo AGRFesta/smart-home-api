@@ -1,13 +1,9 @@
 package org.agrfesta.sh.api.core.application.usecases.devices
 
-import arrow.core.right
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
-import io.mockk.every
-import io.mockk.mockk
 import org.agrfesta.sh.api.core.application.devices.DeviceModelCatalog
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.domain.devices.DeviceFeature.ACTUATOR
 import org.agrfesta.sh.api.core.domain.devices.DeviceFeature.SENSOR
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
@@ -15,10 +11,11 @@ import org.agrfesta.sh.api.core.domain.devices.DeviceStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.domain.aDevice
 import org.agrfesta.sh.api.domain.aDevicePrototype
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.junit.jupiter.api.Test
 
 class GetDevicesServiceTest {
-    private val devicesRepository: DevicesRepository = mockk()
+    private val devicesRepository = FakeDevicesRepository()
 
     private val sensorModel = DeviceModel("test/sensor")
     private val actuatorModel = DeviceModel("test/actuator")
@@ -36,10 +33,10 @@ class GetDevicesServiceTest {
         // Given
         val provider = Provider.SWITCHBOT
         val status = DeviceStatus.PAIRED
-        val sensor = aDevice(name = "sensor-device", model = sensorModel)
-        val actuator = aDevice(name = "actuator-device", model = actuatorModel)
+        val sensor = aDevice(name = "sensor-device", provider = provider, status = status, model = sensorModel)
+        val actuator = aDevice(name = "actuator-device", provider = provider, status = status, model = actuatorModel)
         // The repository returns a non-matching device too: filtering by derived role is the service's job.
-        every { devicesRepository.getDevices(provider, status) } returns listOf(sensor, actuator).right()
+        devicesRepository.givenDevice(sensor, actuator)
 
         // When
         val result = sut.execute(provider, status, SENSOR).shouldBeRight()
@@ -55,9 +52,12 @@ class GetDevicesServiceTest {
         // Given
         val provider = Provider.SWITCHBOT
         val status = DeviceStatus.PAIRED
-        val sensor = aDevice(name = "sensor-device", model = sensorModel)
-        val actuator = aDevice(name = "actuator-device", model = actuatorModel)
-        every { devicesRepository.getDevices(provider, status) } returns listOf(sensor, actuator).right()
+        val sensor = aDevice(name = "sensor-device", provider = provider, status = status, model = sensorModel)
+        val actuator = aDevice(name = "actuator-device", provider = provider, status = status, model = actuatorModel)
+        // Devices outside the provider and status filters show that the service passes both to the repository.
+        val otherProvider = aDevice(provider = Provider.NETATMO, status = status, model = sensorModel)
+        val otherStatus = aDevice(provider = provider, status = DeviceStatus.DETACHED, model = sensorModel)
+        devicesRepository.givenDevice(sensor, actuator, otherProvider, otherStatus)
 
         // When
         val result = sut.execute(provider, status, feature = null).shouldBeRight()

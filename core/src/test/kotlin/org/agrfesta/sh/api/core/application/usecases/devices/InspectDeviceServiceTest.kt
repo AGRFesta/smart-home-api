@@ -9,7 +9,6 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.every
 import io.mockk.mockk
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DeviceDriver
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Inspectable
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.domain.devices.Provider
@@ -19,18 +18,18 @@ import org.agrfesta.sh.api.core.domain.failures.DevicesProviderError
 import org.agrfesta.sh.api.core.domain.failures.DiagnosticsNotSupported
 import org.agrfesta.sh.api.core.domain.failures.DiagnosticsProviderFailure
 import org.agrfesta.sh.api.domain.aDevice
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class InspectDeviceServiceTest {
-    private val devicesRepository: DevicesRepository = mockk()
+    private val devicesRepository = FakeDevicesRepository()
 
     @Test
     fun `execute() returns DeviceNotFound when the device does not exist`() {
         // Given
         val deviceId = UUID.randomUUID()
-        every { devicesRepository.getDeviceById(deviceId) } returns DeviceNotFound(deviceId).left()
         val sut = InspectDeviceService(devicesRepository, deviceFactories = emptySet())
 
         // When
@@ -52,7 +51,7 @@ class InspectDeviceServiceTest {
             every { provider } returns Provider.SWITCHBOT
             every { createDevice(device) } returns driver
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = InspectDeviceService(devicesRepository, setOf(factory))
 
         // When
@@ -70,7 +69,7 @@ class InspectDeviceServiceTest {
         val switchBotFactory = mockk<ProviderDevicesFactory> {
             every { provider } returns Provider.SWITCHBOT
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = InspectDeviceService(devicesRepository, setOf(switchBotFactory))
 
         // When
@@ -90,7 +89,7 @@ class InspectDeviceServiceTest {
             every { provider } returns Provider.SWITCHBOT
             every { createDevice(device) } returns nonInspectableDriver
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = InspectDeviceService(devicesRepository, setOf(factory))
 
         // When
@@ -112,7 +111,7 @@ class InspectDeviceServiceTest {
             every { provider } returns Provider.SWITCHBOT
             every { createDevice(device) } returns driver
         }
-        every { devicesRepository.getDeviceById(deviceId) } returns device.right()
+        devicesRepository.givenDevice(device)
         val sut = InspectDeviceService(devicesRepository, setOf(factory))
 
         // When
@@ -127,7 +126,8 @@ class InspectDeviceServiceTest {
     fun `execute() returns DeviceRepositoryError when the device lookup hits a database error`() {
         // Given
         val deviceId = UUID.randomUUID()
-        every { devicesRepository.getDeviceById(deviceId) } returns DeviceRepositoryError.left()
+        devicesRepository.givenDevice(aDevice(uuid = deviceId, provider = Provider.SWITCHBOT))
+        devicesRepository.givenReadFails()
         val sut = InspectDeviceService(devicesRepository, deviceFactories = emptySet())
 
         // When
