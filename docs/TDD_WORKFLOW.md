@@ -69,6 +69,13 @@ the adapter. When a case passes on one side and fails on the other, the build fa
   runs zero tests, and the build stays green.
 - **The state is prepared through the port only**, never with a `given…` method of the fake nor with
   the JDBC repository inside the adapter: the same case must run on both sides.
+- **A row that a foreign key requires is prepared through the port that owns it.** The contract
+  declares an abstract property for each other port it needs, for example `areas: AreasRepository`,
+  and creates the row through that port. The adapter test returns the JDBC adapter of the Spring
+  context; the fake test returns the fake of that port. The fake under test receives the same port in
+  its constructor, and returns the outcome of the foreign key violation when the row is missing. In
+  the unit tests of the core, the fake under test and the service receive the same instance of the
+  other fake.
 - **An input from the environment is controlled through an abstract method of the contract.** Such an
   input is a value that the adapter reads from another port, like the current instant from
   `TimeProvider`. The contract declares an abstract method, for example `givenNow(instant)`, and each

@@ -1,28 +1,28 @@
 package org.agrfesta.sh.api.core.application.usecases.areas
 
-import arrow.core.left
-import arrow.core.right
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
+import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
-import io.mockk.every
-import io.mockk.mockk
-import org.agrfesta.sh.api.core.application.ports.outbounds.areas.ActuatorsAssignmentsRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.domain.failures.ActuatorNotAssigned
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anArea
+import org.agrfesta.sh.api.utils.FakeActuatorsAssignmentsRepository
+import org.agrfesta.sh.api.utils.FakeActuatorsAssignmentsRepository.ActuatorAssignment
+import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class UnassignActuatorFromAreaServiceTest {
-    private val areasRepository: AreasRepository = mockk()
-    private val devicesRepository: DevicesRepository = mockk()
-    private val actuatorsAssignmentsRepository: ActuatorsAssignmentsRepository = mockk()
+    private val areasRepository = FakeAreasRepository()
+    private val devicesRepository = FakeDevicesRepository()
+    private val actuatorsAssignmentsRepository = FakeActuatorsAssignmentsRepository(areasRepository, devicesRepository)
 
     private val sut = UnassignActuatorFromAreaService(
         areasRepository,
@@ -31,48 +31,63 @@ class UnassignActuatorFromAreaServiceTest {
     )
 
     @Test fun `execute() returns Right(Unit) on success`() {
-        val area = anArea()
-        every { areasRepository.getAreaById(area.uuid) } returns area.right()
-        val device = anActuator()
-        every { devicesRepository.getDeviceById(device.uuid) } returns device.right()
-        every { actuatorsAssignmentsRepository.unassign(area.uuid, device.uuid) } returns Unit.right()
+        val area = anArea().also { areasRepository.givenArea(it) }
+        val device = anActuator().also { devicesRepository.givenDevice(it) }
+        actuatorsAssignmentsRepository.givenAssignment(area.uuid, device.uuid)
 
         sut.execute(areaId = area.uuid, deviceId = device.uuid)
             .shouldBeRight()
+
+        withClue("the assignment of the actuator to the area should be removed") {
+            actuatorsAssignmentsRepository.storedAssignments().shouldBeEmpty()
+        }
     }
 
     @Test fun `execute() returns ActuatorNotAssigned when no assignment found for this area`() {
-        val area = anArea()
-        every { areasRepository.getAreaById(area.uuid) } returns area.right()
-        val device = anActuator()
-        every { devicesRepository.getDeviceById(device.uuid) } returns device.right()
-        every { actuatorsAssignmentsRepository.unassign(area.uuid, device.uuid) } returns ActuatorNotAssigned.left()
+        val area = anArea().also { areasRepository.givenArea(it) }
+        val otherArea = anArea().also { areasRepository.givenArea(it) }
+        val device = anActuator().also { devicesRepository.givenDevice(it) }
+        actuatorsAssignmentsRepository.givenAssignment(otherArea.uuid, device.uuid)
 
         sut.execute(areaId = area.uuid, deviceId = device.uuid)
             .shouldBeLeft()
             .shouldBe(ActuatorNotAssigned)
+
+        withClue("the assignment of the actuator to another area should stay in place") {
+            actuatorsAssignmentsRepository.storedAssignments()
+                .shouldContainExactly(ActuatorAssignment(areaId = otherArea.uuid, actuatorId = device.uuid))
+        }
     }
 
     @Test fun `execute() returns DeviceNotFound when device does not exist`() {
-        val area = anArea()
-        every { areasRepository.getAreaById(area.uuid) } returns area.right()
+        val area = anArea().also { areasRepository.givenArea(it) }
         val deviceId = UUID.randomUUID()
-        every { devicesRepository.getDeviceById(deviceId) } returns DeviceNotFound(deviceId).left()
+        actuatorsAssignmentsRepository.givenAssignment(area.uuid, deviceId)
 
         sut.execute(areaId = area.uuid, deviceId = deviceId)
             .shouldBeLeft()
             .shouldBeInstanceOf<DeviceNotFound>()
             .missingDeviceId shouldBe deviceId
+
+        withClue("the assignment of a missing device should stay in place") {
+            actuatorsAssignmentsRepository.storedAssignments()
+                .shouldContainExactly(ActuatorAssignment(areaId = area.uuid, actuatorId = deviceId))
+        }
     }
 
     @Test fun `execute() returns AreaNotFound when area does not exist`() {
         val areaId = UUID.randomUUID()
-        val deviceId = UUID.randomUUID()
-        every { areasRepository.getAreaById(areaId) } returns AreaNotFound(areaId).left()
+        val device = anActuator().also { devicesRepository.givenDevice(it) }
+        actuatorsAssignmentsRepository.givenAssignment(areaId, device.uuid)
 
-        sut.execute(areaId = areaId, deviceId = deviceId)
+        sut.execute(areaId = areaId, deviceId = device.uuid)
             .shouldBeLeft()
             .shouldBeInstanceOf<AreaNotFound>()
             .missingAreaId shouldBe areaId
+
+        withClue("the assignment to a missing area should stay in place") {
+            actuatorsAssignmentsRepository.storedAssignments()
+                .shouldContainExactly(ActuatorAssignment(areaId = areaId, actuatorId = device.uuid))
+        }
     }
 }

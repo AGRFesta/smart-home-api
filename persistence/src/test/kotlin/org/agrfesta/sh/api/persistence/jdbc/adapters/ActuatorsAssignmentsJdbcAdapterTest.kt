@@ -2,16 +2,20 @@ package org.agrfesta.sh.api.persistence.jdbc.adapters
 
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.mockk.every
-import org.agrfesta.sh.api.core.domain.failures.ActuatorNotAssigned
+import org.agrfesta.sh.api.core.application.ports.outbounds.areas.ActuatorsAssignmentsRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.domain.failures.AssignmentRepositoryError
-import org.agrfesta.sh.api.core.domain.failures.SameAreaAssignment
 import org.agrfesta.sh.api.domain.anActuatorProviderData
 import org.agrfesta.sh.api.domain.anArea
-import org.agrfesta.test.mothers.aRandomUniqueString
+import org.agrfesta.sh.api.utils.ActuatorsAssignmentsRepositoryContract
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataAccessException
@@ -21,41 +25,49 @@ import java.util.*
 class ActuatorsAssignmentsJdbcAdapterTest : AbstractJdbcAdapterTest() {
 
     @Autowired private lateinit var sut: ActuatorsAssignmentsJdbcAdapter
+    @Autowired private lateinit var areasAdapter: AreasJdbcAdapter
+    @Autowired private lateinit var devicesAdapter: DevicesJdbcAdapter
+
+    @Nested
+    inner class Contract : ActuatorsAssignmentsRepositoryContract() {
+        override val sut: ActuatorsAssignmentsRepository get() = this@ActuatorsAssignmentsJdbcAdapterTest.sut
+        override val areas: AreasRepository get() = areasAdapter
+        override val devices: DevicesRepository get() = devicesAdapter
+
+        @BeforeEach
+        fun stubCreationInstant() {
+            every { timeProvider.now() } returns Instant.now()
+        }
+    }
 
     @Test
-    fun `assign() Returns AssignmentRepositoryError when area is missing`() {
+    fun `assign() Stores a row with the area and the actuator`() {
         every { timeProvider.now() } returns Instant.now()
+        val area = anArea().also { areasRepo.persist(it) }
         val actuatorId = UUID.randomUUID()
         devicesRepo.persist(actuatorId, anActuatorProviderData())
-        val missingAreaId = UUID.randomUUID()
 
-        sut.assign(missingAreaId, actuatorId)
-            .shouldBeLeft()
-            .shouldBe(AssignmentRepositoryError)
+        sut.assign(area.uuid, actuatorId).shouldBeRight()
+
+        actuatorsAssignmentsRepo.findByDevice(actuatorId).shouldHaveSize(1).first().also {
+            withClue("the stored row should reference the area") { it.areaUuid shouldBe area.uuid }
+            withClue("the stored row should reference the actuator") { it.actuatorUuid shouldBe actuatorId }
+        }
     }
 
     @Test
-    fun `assign() Returns AssignmentRepositoryError when device is missing`() {
+    fun `unassign() Deletes the row`() {
         every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString(), isIndoor = true).also { areasRepo.persist(it) }
-        val missingActuatorId = UUID.randomUUID()
-
-        sut.assign(area.uuid, missingActuatorId)
-            .shouldBeLeft()
-            .shouldBe(AssignmentRepositoryError)
-    }
-
-    @Test
-    fun `assign() Returns SameAreaAssignment when actuator is already assigned to that area`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString(), isIndoor = true).also { areasRepo.persist(it) }
+        val area = anArea().also { areasRepo.persist(it) }
         val actuatorId = UUID.randomUUID()
         devicesRepo.persist(actuatorId, anActuatorProviderData())
         actuatorsAssignmentsRepo.persistAssignment(areaId = area.uuid, deviceId = actuatorId)
 
-        sut.assign(area.uuid, actuatorId)
-            .shouldBeLeft()
-            .shouldBe(SameAreaAssignment)
+        sut.unassign(area.uuid, actuatorId).shouldBeRight()
+
+        withClue("the row of the assignment should be deleted") {
+            actuatorsAssignmentsRepo.findByDevice(actuatorId).shouldBeEmpty()
+        }
     }
 
     @Test
@@ -78,46 +90,5 @@ class ActuatorsAssignmentsJdbcAdapterTest : AbstractJdbcAdapterTest() {
         sut.unassign(areaId, actuatorId)
             .shouldBeLeft()
             .shouldBe(AssignmentRepositoryError)
-    }
-
-    @Test
-    fun `unassign() Returns Right(Unit) and the row is deleted on success`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString(), isIndoor = true).also { areasRepo.persist(it) }
-        val actuatorId = UUID.randomUUID()
-        devicesRepo.persist(actuatorId, anActuatorProviderData())
-        actuatorsAssignmentsRepo.persistAssignment(areaId = area.uuid, deviceId = actuatorId)
-
-        sut.unassign(area.uuid, actuatorId).shouldBeRight()
-
-        actuatorsAssignmentsRepo.findByDevice(actuatorId).shouldBeEmpty()
-    }
-
-    @Test
-    fun `unassign() Returns ActuatorNotAssigned when no assignment row exists for this area`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString(), isIndoor = true).also { areasRepo.persist(it) }
-        val actuatorId = UUID.randomUUID()
-        devicesRepo.persist(actuatorId, anActuatorProviderData())
-
-        sut.unassign(area.uuid, actuatorId)
-            .shouldBeLeft()
-            .shouldBe(ActuatorNotAssigned)
-    }
-
-    @Test
-    fun `assign() Assigns actuator to area`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString(), isIndoor = true).also { areasRepo.persist(it) }
-        val actuatorId = UUID.randomUUID()
-        devicesRepo.persist(actuatorId, anActuatorProviderData())
-
-        sut.assign(area.uuid, actuatorId).shouldBeRight()
-
-        actuatorsAssignmentsRepo.findByDevice(actuatorId).shouldNotBeEmpty()
-            .first().also {
-                it.areaUuid shouldBe area.uuid
-                it.actuatorUuid shouldBe actuatorId
-            }
     }
 }
