@@ -3,13 +3,16 @@ package org.agrfesta.sh.api.persistence.jdbc.adapters
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
-import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.mockk.every
+import org.agrfesta.sh.api.core.application.ports.outbounds.alerts.AlertsRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.notifications.NotificationDispatcher
+import org.agrfesta.sh.api.core.application.ports.outbounds.notifications.NotificationsRepository
 import org.agrfesta.sh.api.core.domain.alerts.AlertLifecycle
 import org.agrfesta.sh.api.core.domain.failures.NotificationRepositoryError
-import org.agrfesta.sh.api.domain.aNotification
 import org.agrfesta.sh.api.domain.anAlert
+import org.agrfesta.sh.api.utils.NotificationsRepositoryContract
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataAccessResourceFailureException
@@ -21,106 +24,15 @@ import java.util.UUID
 class NotificationsJdbcAdapterTest : AbstractJdbcAdapterTest() {
 
     @Autowired private lateinit var sut: NotificationsJdbcAdapter
-    @Autowired private lateinit var dispatcher: PersistedNotificationDispatcher
+    @Autowired private lateinit var dispatcherAdapter: PersistedNotificationDispatcher
     @Autowired private lateinit var alertsAdapter: AlertsJdbcAdapter
     @Autowired private lateinit var jdbcTemplate: NamedParameterJdbcTemplate
 
-    @Test
-    fun `findAll() returns the notifications most recent first honouring offset and limit`() {
-        // Given
-        val alert = anAlert(
-            lifecycle = AlertLifecycle.Open,
-            openedAt = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        )
-        alertsAdapter.create(alert).shouldBeRight()
-        val base = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        val oldest = aNotification(alertUuid = alert.uuid, sentAt = base.minusSeconds(120))
-        val middle = aNotification(alertUuid = alert.uuid, sentAt = base.minusSeconds(60))
-        val newest = aNotification(alertUuid = alert.uuid, sentAt = base)
-        // insertion order deliberately differs from the sent_at order
-        dispatcher.dispatch(oldest).shouldBeRight()
-        dispatcher.dispatch(newest).shouldBeRight()
-        dispatcher.dispatch(middle).shouldBeRight()
-
-        // When / Then
-        withClue("the first page must hold the most recent notifications, most recent first") {
-            sut.findAll(offset = 0, limit = 2)
-                .shouldBeRight()
-                .shouldContainExactly(newest, middle)
-        }
-        withClue("the offset must skip the most recent notifications") {
-            sut.findAll(offset = 2, limit = 2)
-                .shouldBeRight()
-                .shouldContainExactly(oldest)
-        }
-    }
-
-    @Test
-    fun `findAll() breaks sent_at ties by uuid so pagination is stable`() {
-        // Given three notifications sharing the exact same sent_at
-        val alert = anAlert(
-            lifecycle = AlertLifecycle.Open,
-            openedAt = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        )
-        alertsAdapter.create(alert).shouldBeRight()
-        val sentAt = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        val tied = List(3) { aNotification(alertUuid = alert.uuid, sentAt = sentAt) }
-            .sortedBy { it.uuid.toString() }
-        // insertion order deliberately reversed w.r.t. the expected uuid tiebreaker
-        tied.reversed().forEach { dispatcher.dispatch(it).shouldBeRight() }
-
-        // When / Then
-        withClue("equal-sent_at rows must come back in a deterministic uuid order, not insertion order") {
-            sut.findAll(offset = 0, limit = 10)
-                .shouldBeRight()
-                .shouldContainExactly(tied)
-        }
-    }
-
-    @Test
-    fun `count() returns the overall number of notifications across all pages`() {
-        // Given
-        val alert = anAlert(
-            lifecycle = AlertLifecycle.Open,
-            openedAt = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        )
-        alertsAdapter.create(alert).shouldBeRight()
-        repeat(3) {
-            dispatcher.dispatch(aNotification(alertUuid = alert.uuid)).shouldBeRight()
-        }
-
-        // When / Then
-        withClue("count() must span all pages, not just the first one") {
-            sut.count().shouldBeRight() shouldBe 3L
-        }
-    }
-
-    @Test
-    fun `deleteOlderThan() deletes only the notifications sent before the threshold`() {
-        // Given
-        val alert = anAlert(
-            lifecycle = AlertLifecycle.Open,
-            openedAt = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        )
-        alertsAdapter.create(alert).shouldBeRight()
-        val threshold = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        val expired = aNotification(alertUuid = alert.uuid, sentAt = threshold.minusSeconds(60))
-        val retained = aNotification(alertUuid = alert.uuid, sentAt = threshold.plusSeconds(60))
-        dispatcher.dispatch(expired).shouldBeRight()
-        dispatcher.dispatch(retained).shouldBeRight()
-
-        // When
-        val deleted = sut.deleteOlderThan(threshold)
-
-        // Then
-        withClue("only the notification sent before the threshold should be deleted") {
-            deleted.shouldBeRight() shouldBe 1
-        }
-        withClue("the notification sent after the threshold should survive the prune") {
-            sut.findAll(offset = 0, limit = 10)
-                .shouldBeRight()
-                .shouldContainExactly(retained)
-        }
+    @Nested
+    inner class Contract : NotificationsRepositoryContract() {
+        override val sut: NotificationsRepository get() = this@NotificationsJdbcAdapterTest.sut
+        override val alerts: AlertsRepository get() = alertsAdapter
+        override val dispatcher: NotificationDispatcher get() = dispatcherAdapter
     }
 
     @Test

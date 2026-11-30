@@ -76,6 +76,10 @@ the adapter. When a case passes on one side and fails on the other, the build fa
   its constructor, and returns the outcome of the foreign key violation when the row is missing. In
   the unit tests of the core, the fake under test and the service receive the same instance of the
   other fake.
+- **A port with no method that writes is prepared through the port that writes in production.** The
+  contract declares that port as an abstract property, for example
+  `dispatcher: NotificationDispatcher`, and writes the rows through it. The fake under test implements
+  both ports, because in production they write and read the same table.
 - **An input from the environment is controlled through an abstract method of the contract.** Such an
   input is a value that the adapter reads from another port, like the current instant from
   `TimeProvider`. The contract declares an abstract method, for example `givenNow(instant)`, and each
