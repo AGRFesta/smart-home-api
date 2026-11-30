@@ -2,20 +2,20 @@ package org.agrfesta.sh.api.persistence.jdbc.adapters
 
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
-import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldBeNull
-import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.mockk.every
+import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.areas.SensorsAssignmentsRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.domain.failures.AssignmentRepositoryError
-import org.agrfesta.sh.api.core.domain.failures.SameAreaAssignment
-import org.agrfesta.sh.api.core.domain.failures.SensorAlreadyAssigned
-import org.agrfesta.sh.api.core.domain.failures.SensorNotAssigned
-import org.agrfesta.sh.api.domain.aProviderDeviceData
 import org.agrfesta.sh.api.domain.aSensorProviderData
 import org.agrfesta.sh.api.domain.anArea
-import org.agrfesta.test.mothers.aProvider
-import org.agrfesta.test.mothers.aRandomUniqueString
+import org.agrfesta.sh.api.utils.SensorsAssignmentsRepositoryContract
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataAccessException
@@ -26,63 +26,58 @@ import java.util.*
 class SensorsAssignmentsJdbcAdapterTest : AbstractJdbcAdapterTest() {
 
     @Autowired private lateinit var sut: SensorsAssignmentsJdbcAdapter
+    @Autowired private lateinit var areasAdapter: AreasJdbcAdapter
+    @Autowired private lateinit var devicesAdapter: DevicesJdbcAdapter
 
-    @Test
-    fun `assign() Returns AssignmentRepositoryError when area is missing`() {
-        every { timeProvider.now() } returns Instant.now()
-        val device = aProviderDeviceData(
-            providerId = aRandomUniqueString(),
-            provider = aProvider(),
-            name = aRandomUniqueString()
-        )
-        val deviceId = UUID.randomUUID()
-        devicesRepo.persist(deviceId, device)
-        val missingAreaId = UUID.randomUUID()
+    @Nested
+    inner class Contract : SensorsAssignmentsRepositoryContract() {
+        override val sut: SensorsAssignmentsRepository get() = this@SensorsAssignmentsJdbcAdapterTest.sut
+        override val areas: AreasRepository get() = areasAdapter
+        override val devices: DevicesRepository get() = devicesAdapter
 
-        sut.assign(missingAreaId, deviceId)
-            .shouldBeLeft()
-            .shouldBe(AssignmentRepositoryError)
+        @BeforeEach
+        fun stubCreationAndConnectionInstant() {
+            every { timeProvider.now() } returns Instant.now()
+        }
     }
 
     @Test
-    fun `assign() Returns AssignmentRepositoryError when device is missing`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(
-            name = aRandomUniqueString(),
-            isIndoor = true
-        ).also { areasRepo.persist(it) }
-        val missingDeviceId = UUID.randomUUID()
+    fun `assign() Stores an active row with connectedOn from the time provider`() {
+        val connectedAt = Instant.now().truncatedTo(ChronoUnit.MICROS)
+        every { timeProvider.now() } returns connectedAt
+        val area = anArea().also { areasRepo.persist(it) }
+        val sensorId = UUID.randomUUID()
+        devicesRepo.persist(sensorId, aSensorProviderData())
 
-        sut.assign(area.uuid, missingDeviceId)
-            .shouldBeLeft()
-            .shouldBe(AssignmentRepositoryError)
+        sut.assign(area.uuid, sensorId).shouldBeRight()
+
+        sensorsAssignmentsRepo.findByDevice(sensorId).shouldHaveSize(1).first().also {
+            withClue("the stored row should reference the area") { it.areaUuid shouldBe area.uuid }
+            withClue("the stored row should reference the sensor") { it.sensorUuid shouldBe sensorId }
+            withClue("connectedOn should be the instant of the time provider") { it.connectedOn shouldBe connectedAt }
+            withClue("disconnectedOn should be null on an active row") { it.disconnectedOn.shouldBeNull() }
+        }
     }
 
     @Test
-    fun `assign() Returns SameAreaAssignment when sensor is already assigned to that area`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString(), isIndoor = true).also { areasRepo.persist(it) }
+    fun `unassign() Sets disconnectedOn from the time provider and keeps the row`() {
+        val connectedAt = Instant.now().minusSeconds(3600).truncatedTo(ChronoUnit.MICROS)
+        val disconnectedAt = connectedAt.plusSeconds(1800)
+        every { timeProvider.now() } returns connectedAt
+        val area = anArea().also { areasRepo.persist(it) }
         val sensorId = UUID.randomUUID()
         devicesRepo.persist(sensorId, aSensorProviderData())
         sensorsAssignmentsRepo.persistAssignment(areaId = area.uuid, deviceId = sensorId)
+        every { timeProvider.now() } returns disconnectedAt
 
-        sut.assign(area.uuid, sensorId)
-            .shouldBeLeft()
-            .shouldBe(SameAreaAssignment)
-    }
+        sut.unassign(area.uuid, sensorId).shouldBeRight()
 
-    @Test
-    fun `assign() Returns SensorAlreadyAssigned when sensor is already assigned to another area`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString(), isIndoor = true).also { areasRepo.persist(it) }
-        val anotherArea = anArea(name = aRandomUniqueString(), isIndoor = true).also { areasRepo.persist(it) }
-        val sensorId = UUID.randomUUID()
-        devicesRepo.persist(sensorId, aSensorProviderData())
-        sensorsAssignmentsRepo.persistAssignment(areaId = anotherArea.uuid, deviceId = sensorId)
-
-        sut.assign(area.uuid, sensorId)
-            .shouldBeLeft()
-            .shouldBe(SensorAlreadyAssigned)
+        sensorsAssignmentsRepo.findByDevice(sensorId).shouldHaveSize(1).first().also {
+            withClue("connectedOn should stay the instant of the assignment") { it.connectedOn shouldBe connectedAt }
+            withClue("disconnectedOn should be the instant of the time provider") {
+                it.disconnectedOn shouldBe disconnectedAt
+            }
+        }
     }
 
     @Test
@@ -105,51 +100,5 @@ class SensorsAssignmentsJdbcAdapterTest : AbstractJdbcAdapterTest() {
         sut.unassign(areaId, sensorId)
             .shouldBeLeft()
             .shouldBe(AssignmentRepositoryError)
-    }
-
-    @Test
-    fun `unassign() Returns Right(Unit) and disconnectedOn is set on success`() {
-        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        every { timeProvider.now() } returns now
-        val area = anArea(name = aRandomUniqueString(), isIndoor = true).also { areasRepo.persist(it) }
-        val sensorId = UUID.randomUUID()
-        devicesRepo.persist(sensorId, aSensorProviderData())
-        sensorsAssignmentsRepo.persistAssignment(areaId = area.uuid, deviceId = sensorId)
-
-        sut.unassign(area.uuid, sensorId).shouldBeRight()
-
-        sensorsAssignmentsRepo.findByDevice(sensorId).shouldNotBeEmpty()
-            .first().disconnectedOn.shouldNotBeNull()
-    }
-
-    @Test
-    fun `unassign() Returns SensorNotAssigned when no active assignment exists for this area`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString(), isIndoor = true).also { areasRepo.persist(it) }
-        val sensorId = UUID.randomUUID()
-        devicesRepo.persist(sensorId, aSensorProviderData())
-
-        sut.unassign(area.uuid, sensorId)
-            .shouldBeLeft()
-            .shouldBe(SensorNotAssigned)
-    }
-
-    @Test
-    fun `assign() Assigns sensor to area`() {
-        val now = Instant.now().truncatedTo(ChronoUnit.MICROS)
-        every { timeProvider.now() } returns now
-        val area = anArea(name = aRandomUniqueString(), isIndoor = true).also { areasRepo.persist(it) }
-        val sensorId = UUID.randomUUID()
-        devicesRepo.persist(sensorId, aSensorProviderData())
-
-        sut.assign(area.uuid, sensorId).shouldBeRight()
-
-        sensorsAssignmentsRepo.findByDevice(sensorId).shouldNotBeEmpty()
-            .first().also {
-                it.areaUuid shouldBe area.uuid
-                it.sensorUuid shouldBe sensorId
-                it.connectedOn shouldBe now
-                it.disconnectedOn.shouldBeNull()
-            }
     }
 }
