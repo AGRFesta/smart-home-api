@@ -15,18 +15,15 @@ import io.mockk.slot
 import io.mockk.verify
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevicesRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.FailureByException
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.SharedHeater
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.PropertyRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
 import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
 import org.agrfesta.sh.api.core.application.usecases.heating.HeatingStrategySelector.Companion.HEATING_STRATEGY_KEY
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.commons.Percentage
-import org.agrfesta.sh.api.core.domain.commons.PropertyEntry
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.devices.Device
@@ -35,11 +32,8 @@ import org.agrfesta.sh.api.core.domain.failures.ActuatorFailureByException
 import org.agrfesta.sh.api.core.domain.failures.ActuatorOperationFailure
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.AreasUnavailable
-import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.DevicesUnavailable
 import org.agrfesta.sh.api.core.domain.failures.HeatingFlagUnavailable
-import org.agrfesta.sh.api.core.domain.failures.PropertyNotFound
-import org.agrfesta.sh.api.core.domain.failures.PropertyRepositoryError
 import org.agrfesta.sh.api.core.domain.heating.ActuationOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeatableAreaSnapshot
 import org.agrfesta.sh.api.core.domain.heating.HeaterActionOutcome
@@ -52,6 +46,10 @@ import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.ECONOMY
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
+import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
+import org.agrfesta.sh.api.utils.FakePropertyRepository
+import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
@@ -60,47 +58,39 @@ import java.util.UUID
 
 class EvaluateHeatingStateServiceTest {
 
-    private val devicesRepository: DevicesRepository = mockk()
+    private val devicesRepository = FakeDevicesRepository()
     private val factory: ProviderDevicesFactory = mockk {
         every { provider } returns Provider.SWITCHBOT
     }
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
-    private val temperatureSettingsRepository: TemperatureSettingsRepository = mockk()
-    private val propertyRepository: PropertyRepository = mockk()
+    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(FakeAreasRepository())
+    private val propertyRepository = FakePropertyRepository()
     private val timeProvider: TimeProvider = mockk()
     private val strategySelector: HeatingStrategySelector = mockk()
     private val decide: HeatingDecider = mockk()
 
-    private val sut = EvaluateHeatingStateService(
-        RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
-        areasWithDevicesRepository,
-        temperatureSettingsRepository,
-        strategySelector,
-        propertyRepository,
-        timeProvider,
-        HeatingActuationLock()
-    )
+    private val sut = anEvaluation()
 
     init {
         every { timeProvider.currentLocalTime() } returns LocalTime.now()
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyEntry("true").right()
-        every { devicesRepository.getAll() } returns emptyList<Device>().right()
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns emptyList<AreaWithDevicesView>().right()
-        every { temperatureSettingsRepository.findAreaSetting(any()) } returns null.right()
         every { strategySelector.select() } returns decide
     }
 
     @Test
     fun `execute() returns Skipped and does not act when heating is disabled`() {
         // Given
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyEntry("false").right()
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
+        devicesRepository.givenReadFails()
 
         // When
         val result = sut.execute()
 
         // Then
-        result shouldBe HeatingEvaluationReport.Skipped.right()
-        verify(exactly = 0) { devicesRepository.getAll() }
+        withClue("a disabled heating should not read the devices, whose read fails") {
+            result shouldBe HeatingEvaluationReport.Skipped.right()
+        }
         verify(exactly = 0) { areasWithDevicesRepository.getAllAreasWithDevices() }
         verify(exactly = 0) { decide(any()) }
     }
@@ -108,16 +98,16 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() returns HeatingFlagUnavailable and does not act when the enabled-flag fetch fails`() {
         // Given
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyRepositoryError.left()
+        propertyRepository.givenReadFails()
+        devicesRepository.givenReadFails()
 
         // When
         val result = sut.execute()
 
         // Then
-        withClue("an unreadable heating.enabled flag must surface as a failure, not as a silent skip") {
+        withClue("an unreadable heating.enabled flag must surface as a failure, before the devices are read") {
             result shouldBe HeatingFlagUnavailable.left()
         }
-        verify(exactly = 0) { devicesRepository.getAll() }
         verify(exactly = 0) { areasWithDevicesRepository.getAllAreasWithDevices() }
         verify(exactly = 0) { decide(any()) }
     }
@@ -125,16 +115,15 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() returns Skipped and does not act when HEATING_ENABLED_KEY is missing`() {
         // Given
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns null.right()
+        devicesRepository.givenReadFails()
 
         // When
-        val result = sut.execute()
+        val result = anEvaluation(propertyRepository = FakePropertyRepository()).execute()
 
         // Then
-        withClue("a missing heating.enabled flag means heating is disabled, not a failure") {
+        withClue("a missing heating.enabled flag means heating is disabled: no failure, and no read of the devices") {
             result shouldBe HeatingEvaluationReport.Skipped.right()
         }
-        verify(exactly = 0) { devicesRepository.getAll() }
         verify(exactly = 0) { areasWithDevicesRepository.getAllAreasWithDevices() }
         verify(exactly = 0) { decide(any()) }
     }
@@ -142,16 +131,16 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() returns Skipped and does not act when HEATING_ENABLED_KEY is not a boolean string`() {
         // Given
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyEntry(aRandomUniqueString()).right()
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, aRandomUniqueString())
+        devicesRepository.givenReadFails()
 
         // When
         val result = sut.execute()
 
         // Then
-        withClue("a non-boolean heating.enabled flag means heating is disabled, not a failure") {
+        withClue("a non-boolean heating.enabled flag means heating is disabled: no failure, no read of the devices") {
             result shouldBe HeatingEvaluationReport.Skipped.right()
         }
-        verify(exactly = 0) { devicesRepository.getAll() }
         verify(exactly = 0) { areasWithDevicesRepository.getAllAreasWithDevices() }
         verify(exactly = 0) { decide(any()) }
     }
@@ -159,7 +148,7 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() returns DevicesUnavailable and does not act when device fetch fails`() {
         // Given
-        every { devicesRepository.getAll() } returns DeviceRepositoryError.left()
+        devicesRepository.givenReadFails()
 
         // When
         val result = sut.execute()
@@ -193,7 +182,7 @@ class EvaluateHeatingStateServiceTest {
         val sensorDto = aSensor()
         sensorDto.toSensorMockk(factory)
         val areaDto = anAreaWithDevicesView(sensors = listOf(sensorDto), actuators = emptyList())
-        every { devicesRepository.getAll() } returns listOf(sensorDto).right()
+        devicesRepository.givenDevice(sensorDto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
 
         // When
@@ -214,7 +203,7 @@ class EvaluateHeatingStateServiceTest {
         sensorDto.toSensorMockk(factory)
         val actuatorDto = anActuator()
         val areaDto = anAreaWithDevicesView(sensors = listOf(sensorDto), actuators = listOf(actuatorDto))
-        every { devicesRepository.getAll() } returns listOf(sensorDto).right() // actuatorDto absent from registry
+        devicesRepository.givenDevice(sensorDto) // actuatorDto absent from registry
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
 
         // When
@@ -231,7 +220,7 @@ class EvaluateHeatingStateServiceTest {
         val sensorDto = aSensor()
         val (heaterDto, heater) = aStubbedHeater()
         val areaDto = anAreaWithDevicesView(sensors = listOf(sensorDto), actuators = listOf(heaterDto))
-        every { devicesRepository.getAll() } returns listOf(heaterDto).right() // sensorDto absent from registry
+        devicesRepository.givenDevice(heaterDto) // sensorDto absent from registry
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
 
         // When
@@ -249,7 +238,7 @@ class EvaluateHeatingStateServiceTest {
         // Given — the sensor left the area: the area is no longer heatable, its heater is still registered
         val (heaterDto, heater) = aStubbedHeater()
         val areaDto = anAreaWithDevicesView(sensors = emptyList(), actuators = listOf(heaterDto))
-        every { devicesRepository.getAll() } returns listOf(heaterDto).right()
+        devicesRepository.givenDevice(heaterDto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
 
         // When
@@ -268,7 +257,7 @@ class EvaluateHeatingStateServiceTest {
     fun `execute() turns OFF a registered heater assigned to no area`() {
         // Given
         val (heaterDto, heater) = aStubbedHeater()
-        every { devicesRepository.getAll() } returns listOf(heaterDto).right()
+        devicesRepository.givenDevice(heaterDto)
 
         // When
         val result = sut.execute()
@@ -456,7 +445,7 @@ class EvaluateHeatingStateServiceTest {
             sensors = listOf(sensorDto1, sensorDto2, sensorDto3),
             actuators = listOf(heaterDto)
         )
-        every { devicesRepository.getAll() } returns listOf(sensorDto1, sensorDto2, sensorDto3, heaterDto).right()
+        devicesRepository.givenDevice(sensorDto1, sensorDto2, sensorDto3, heaterDto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
         val snapshots = slot<Collection<HeatableAreaSnapshot>>()
         every { decide(capture(snapshots)) } returns HeaterCommand.NONE
@@ -494,7 +483,7 @@ class EvaluateHeatingStateServiceTest {
         val (heaterDto, heater) = aStubbedHeater()
         val area1 = anAreaWithDevicesView(sensors = listOf(sensor1), actuators = listOf(heaterDto))
         val area2 = anAreaWithDevicesView(sensors = listOf(sensor2), actuators = listOf(heaterDto))
-        every { devicesRepository.getAll() } returns listOf(sensor1, sensor2, heaterDto).right()
+        devicesRepository.givenDevice(sensor1, sensor2, heaterDto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area1, area2).right()
         every { decide(any()) } returns HeaterCommand.ON
 
@@ -517,7 +506,7 @@ class EvaluateHeatingStateServiceTest {
         val (heater2Dto, heater2) = aStubbedHeater()
         val area1 = anAreaWithDevicesView(sensors = listOf(sensor1), actuators = listOf(heater1Dto))
         val area2 = anAreaWithDevicesView(sensors = listOf(sensor2), actuators = listOf(heater2Dto))
-        every { devicesRepository.getAll() } returns listOf(sensor1, sensor2, heater1Dto, heater2Dto).right()
+        devicesRepository.givenDevice(sensor1, sensor2, heater1Dto, heater2Dto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area1, area2).right()
         every { decide(any()) } returns HeaterCommand.ON
 
@@ -537,7 +526,7 @@ class EvaluateHeatingStateServiceTest {
         // Given — 3 areas sharing one heater: 1 below range (demands), 2 in-band with heater OFF (no demand)
         val (heaterDto, heater) = aStubbedHeater()
         givenDiscriminatingAreas(heaterDto)
-        every { propertyRepository.getEntry(HEATING_STRATEGY_KEY) } returns PropertyEntry(COMFORT.name).right()
+        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
 
         // When
         sutWithRealSelector().execute()
@@ -554,7 +543,7 @@ class EvaluateHeatingStateServiceTest {
         // Given — same discriminating set: demand ratio 1/3 < threshold 0.5
         val (heaterDto, heater) = aStubbedHeater()
         givenDiscriminatingAreas(heaterDto)
-        every { propertyRepository.getEntry(HEATING_STRATEGY_KEY) } returns PropertyEntry(ECONOMY.name).right()
+        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, ECONOMY.name)
 
         // When
         sutWithRealSelector().execute()
@@ -570,8 +559,7 @@ class EvaluateHeatingStateServiceTest {
     fun `execute() with the real selector falls back to the default strategy when no strategy is configured`() {
         // Given — default is ECONOMY; missing strategy entry must fall back to it (-> OFF on this set)
         val (heaterDto, heater) = aStubbedHeater()
-        givenDiscriminatingAreas(heaterDto)
-        every { propertyRepository.getEntry(HEATING_STRATEGY_KEY) } returns PropertyNotFound.left()
+        givenDiscriminatingAreas(heaterDto) // no HEATING_STRATEGY_KEY property
 
         // When
         sutWithRealSelector(default = ECONOMY).execute()
@@ -593,9 +581,9 @@ class EvaluateHeatingStateServiceTest {
             current = Temperature.of("18"),
             target = Temperature.of("21")
         )
-        every { devicesRepository.getAll() } returns listOf(sensorDto, heater1Dto, heater2Dto).right()
+        devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        every { propertyRepository.getEntry(HEATING_STRATEGY_KEY) } returns PropertyEntry(COMFORT.name).right()
+        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
 
         // When
         val result = sutWithRealSelector().execute()
@@ -619,7 +607,7 @@ class EvaluateHeatingStateServiceTest {
         val (heater2Dto, heater2) = aStubbedHeater()
         val failure = object : ActuatorOperationFailure {}
         every { heater1.off() } returns failure.left()
-        every { devicesRepository.getAll() } returns listOf(heater1Dto, heater2Dto).right()
+        devicesRepository.givenDevice(heater1Dto, heater2Dto)
 
         // When
         val result = sut.execute()
@@ -643,9 +631,9 @@ class EvaluateHeatingStateServiceTest {
         every { heater2.off() } returns failure.left()
         val (sensorDto, livingRoom) =
             anAreaServedBy(listOf(heater1Dto), current = Temperature.of("18"), target = Temperature.of("21"))
-        every { devicesRepository.getAll() } returns listOf(sensorDto, heater1Dto, heater2Dto).right()
+        devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        every { propertyRepository.getEntry(HEATING_STRATEGY_KEY) } returns PropertyEntry(COMFORT.name).right()
+        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
 
         // When
         val result = sutWithRealSelector().execute()
@@ -669,9 +657,9 @@ class EvaluateHeatingStateServiceTest {
         every { heater1.on() } returns failure.left()
         val (sensorDto, livingRoom) =
             anAreaServedBy(listOf(heater1Dto), current = Temperature.of("18"), target = Temperature.of("21"))
-        every { devicesRepository.getAll() } returns listOf(sensorDto, heater1Dto, heater2Dto).right()
+        devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        every { propertyRepository.getEntry(HEATING_STRATEGY_KEY) } returns PropertyEntry(COMFORT.name).right()
+        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
 
         // When
         val result = sutWithRealSelector().execute()
@@ -695,9 +683,9 @@ class EvaluateHeatingStateServiceTest {
         every { heater2.off() } throws exception
         val (sensorDto, livingRoom) =
             anAreaServedBy(listOf(heater1Dto), current = Temperature.of("18"), target = Temperature.of("21"))
-        every { devicesRepository.getAll() } returns listOf(sensorDto, heater1Dto, heater2Dto).right()
+        devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        every { propertyRepository.getEntry(HEATING_STRATEGY_KEY) } returns PropertyEntry(COMFORT.name).right()
+        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
 
         // When
         val result = sutWithRealSelector().execute()
@@ -794,7 +782,7 @@ class EvaluateHeatingStateServiceTest {
         every { sensor2.fetchReadings() } throws IllegalStateException("driver broke the port contract")
         val (heaterDto, _) = aStubbedHeater()
         val areaDto = anAreaWithDevicesView(sensors = listOf(sensorDto1, sensorDto2), actuators = listOf(heaterDto))
-        every { devicesRepository.getAll() } returns listOf(sensorDto1, sensorDto2, heaterDto).right()
+        devicesRepository.givenDevice(sensorDto1, sensorDto2, heaterDto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
         val snapshots = slot<Collection<HeatableAreaSnapshot>>()
         every { decide(capture(snapshots)) } returns HeaterCommand.NONE
@@ -808,16 +796,21 @@ class EvaluateHeatingStateServiceTest {
         }
     }
 
+    private fun anEvaluation(
+        propertyRepository: PropertyRepository = this.propertyRepository,
+        strategySelector: HeatingStrategySelector = this.strategySelector
+    ) = EvaluateHeatingStateService(
+        RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
+        areasWithDevicesRepository,
+        temperatureSettingsRepository,
+        strategySelector,
+        propertyRepository,
+        timeProvider,
+        HeatingActuationLock()
+    )
+
     private fun sutWithRealSelector(default: SharedHeatingStrategy = ECONOMY) =
-        EvaluateHeatingStateService(
-            RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
-            areasWithDevicesRepository,
-            temperatureSettingsRepository,
-            HeatingStrategySelector(default, Percentage.of("0.5"), propertyRepository),
-            propertyRepository,
-            timeProvider,
-            HeatingActuationLock()
-        )
+        anEvaluation(strategySelector = HeatingStrategySelector(default, Percentage.of("0.5"), propertyRepository))
 
     /**
      * Wires three areas that all share [heaterDto]: one below its target range (demands heat) and two
@@ -827,8 +820,7 @@ class EvaluateHeatingStateServiceTest {
         val below = anAreaSharing(heaterDto, current = Temperature.of("15"), target = Temperature.of("20"))
         val inBandA = anAreaSharing(heaterDto, current = Temperature.of("20.5"), target = Temperature.of("20"))
         val inBandB = anAreaSharing(heaterDto, current = Temperature.of("20.5"), target = Temperature.of("20"))
-        every { devicesRepository.getAll() } returns
-            listOf(heaterDto, below.first, inBandA.first, inBandB.first).right()
+        devicesRepository.givenDevice(heaterDto, below.first, inBandA.first, inBandB.first)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns
             listOf(below.second, inBandA.second, inBandB.second).right()
     }
@@ -849,8 +841,7 @@ class EvaluateHeatingStateServiceTest {
         val sensor = sensorDto.toSensorMockk(factory)
         every { sensor.fetchReadings() } returns aThermoHygroDataValue(temperature = current).right()
         val areaDto = anAreaWithDevicesView(sensors = listOf(sensorDto), actuators = heaterDtos)
-        every { temperatureSettingsRepository.findAreaSetting(areaDto.uuid) } returns
-            AreaTemperatureSetting(areaDto.uuid, target, emptySet()).right()
+        temperatureSettingsRepository.givenSetting(AreaTemperatureSetting(areaDto.uuid, target, emptySet()))
         return sensorDto to areaDto
     }
 
@@ -890,10 +881,9 @@ class EvaluateHeatingStateServiceTest {
         every { heater.getActuatorStatus() } returns heaterStatus
         val areaDto = anAreaWithDevicesView(sensors = listOf(sensorDto), actuators = listOf(actuatorDto))
         targetTemperature?.let {
-            every { temperatureSettingsRepository.findAreaSetting(areaDto.uuid) } returns
-                AreaTemperatureSetting(areaDto.uuid, it, emptySet()).right()
+            temperatureSettingsRepository.givenSetting(AreaTemperatureSetting(areaDto.uuid, it, emptySet()))
         }
-        every { devicesRepository.getAll() } returns listOf(sensorDto, actuatorDto).right()
+        devicesRepository.givenDevice(sensorDto, actuatorDto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
         return HeatableAreaFixture(areaDto.uuid, heater)
     }

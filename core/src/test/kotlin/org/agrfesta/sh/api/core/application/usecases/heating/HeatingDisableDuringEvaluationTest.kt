@@ -8,11 +8,9 @@ import io.mockk.every
 import io.mockk.mockk
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevicesRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.FailureByException
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.heating.HeaterCommand
@@ -20,7 +18,10 @@ import org.agrfesta.sh.api.core.domain.heating.HeatingDecider
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
+import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.agrfesta.sh.api.utils.FakePropertyRepository
+import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.junit.jupiter.api.Test
 import java.time.LocalTime
 import java.util.concurrent.CountDownLatch
@@ -30,12 +31,12 @@ import kotlin.concurrent.thread
 /** A heating disable requested while a heating evaluation is in progress takes effect after it. */
 class HeatingDisableDuringEvaluationTest {
     private val propertyRepository = FakePropertyRepository()
-    private val devicesRepository: DevicesRepository = mockk()
+    private val devicesRepository = FakeDevicesRepository()
     private val factory: ProviderDevicesFactory = mockk {
         every { provider } returns Provider.SWITCHBOT
     }
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
-    private val temperatureSettingsRepository: TemperatureSettingsRepository = mockk()
+    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(FakeAreasRepository())
     private val strategySelector: HeatingStrategySelector = mockk()
     private val decide: HeatingDecider = mockk()
     private val timeProvider: TimeProvider = mockk()
@@ -61,7 +62,6 @@ class HeatingDisableDuringEvaluationTest {
 
     init {
         every { timeProvider.currentLocalTime() } returns LocalTime.NOON
-        every { temperatureSettingsRepository.findAreaSetting(any()) } returns null.right()
         every { strategySelector.select() } returns decide
     }
 
@@ -99,7 +99,7 @@ class HeatingDisableDuringEvaluationTest {
         val heater = FakeHeater()
         val heaterDto = anActuator(uuid = heater.uuid)
         every { factory.createDevice(heaterDto) } returns heater
-        every { devicesRepository.getAll() } returns listOf(sensorDto, heaterDto).right()
+        devicesRepository.givenDevice(sensorDto, heaterDto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns
             listOf(anAreaWithDevicesView(sensors = listOf(sensorDto), actuators = listOf(heaterDto))).right()
         return heater

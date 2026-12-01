@@ -5,20 +5,23 @@ import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.comparables.shouldBeEqualComparingTo
-import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.every
 import org.agrfesta.sh.api.TestContainersConfig.Companion.PREPARE_THRESHOLD
+import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anArea
 import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
-import org.agrfesta.test.mothers.aRandomTemperature
+import org.agrfesta.sh.api.utils.TemperatureSettingsRepositoryContract
 import org.agrfesta.test.mothers.aRandomUniqueString
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Nested
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -32,115 +35,17 @@ import java.util.*
 class TemperatureSettingsJdbcAdapterTest : AbstractJdbcAdapterTest() {
 
     @Autowired private lateinit var sut: TemperatureSettingsJdbcAdapter
+    @Autowired private lateinit var areasAdapter: AreasJdbcAdapter
 
-    // createSetting
+    @Nested
+    inner class Contract : TemperatureSettingsRepositoryContract() {
+        override val sut: TemperatureSettingsRepository get() = this@TemperatureSettingsJdbcAdapterTest.sut
+        override val areas: AreasRepository get() = areasAdapter
 
-    @Test
-    fun `createSetting() Returns AreaNotFound when area is missing`() {
-        val setting = anAreaTemperatureSetting(areaId = UUID.randomUUID())
-
-        sut.createSetting(setting)
-            .shouldBeLeft()
-            .shouldBeInstanceOf<AreaNotFound>()
-            .missingAreaId shouldBe setting.areaId
-    }
-
-    @Test
-    fun `createSetting() Creates setting without intervals`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
-        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = emptySet())
-
-        sut.createSetting(setting).shouldBeRight()
-
-        val saved = tempSettingsRepo.findSettingByAreaId(area.uuid).shouldNotBeNull()
-        saved.areaUuid shouldBe area.uuid
-        saved.defaultTemperature shouldBeEqualComparingTo setting.defaultTemperature.value
-        tempIntervalsRepo.findAllByArea(area.uuid).shouldBeEmpty()
-    }
-
-    @Test
-    fun `createSetting() Creates setting with intervals`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
-        val interval1 = aTemperatureInterval()
-        val interval2 = aTemperatureInterval()
-        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(interval1, interval2))
-
-        sut.createSetting(setting).shouldBeRight()
-
-        val intervals = tempIntervalsRepo.findAllByArea(area.uuid)
-        intervals shouldHaveSize 2
-    }
-
-    @Test
-    fun `createSetting() Replaces existing setting for area`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
-        val originalSetting = anAreaTemperatureSetting(
-            areaId = area.uuid,
-            temperatureSchedule = setOf(aTemperatureInterval())
-        )
-        sut.createSetting(originalSetting).shouldBeRight()
-
-        val newTemperature = aRandomTemperature()
-        val newSetting = anAreaTemperatureSetting(
-            areaId = area.uuid,
-            defaultTemperature = newTemperature,
-            temperatureSchedule = emptySet()
-        )
-
-        sut.createSetting(newSetting).shouldBeRight()
-
-        val saved = tempSettingsRepo.findSettingByAreaId(area.uuid).shouldNotBeNull()
-        saved.defaultTemperature shouldBeEqualComparingTo newTemperature.value
-        tempIntervalsRepo.findAllByArea(area.uuid).shouldBeEmpty()
-    }
-
-    // findAreaSetting
-
-    @Test
-    fun `findAreaSetting() Returns null when no setting exists for area`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
-
-        sut.findAreaSetting(area.uuid)
-            .shouldBeRight()
-            .shouldBeNull()
-    }
-
-    @Test
-    fun `findAreaSetting() Returns setting with no intervals`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
-        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = emptySet())
-        sut.createSetting(setting).shouldBeRight()
-
-        val result = sut.findAreaSetting(area.uuid)
-            .shouldBeRight()
-            .shouldNotBeNull()
-
-        result.areaId shouldBe area.uuid
-        result.defaultTemperature shouldBe setting.defaultTemperature
-        result.temperatureSchedule.shouldBeEmpty()
-    }
-
-    @Test
-    fun `findAreaSetting() Returns setting with intervals`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
-        val interval1 = aTemperatureInterval()
-        val interval2 = aTemperatureInterval()
-        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(interval1, interval2))
-        sut.createSetting(setting).shouldBeRight()
-
-        val result = sut.findAreaSetting(area.uuid)
-            .shouldBeRight()
-            .shouldNotBeNull()
-
-        result.areaId shouldBe area.uuid
-        result.defaultTemperature shouldBe setting.defaultTemperature
-        result.temperatureSchedule shouldHaveSize 2
+        @BeforeEach
+        fun stubAreaCreationInstant() {
+            every { timeProvider.now() } returns Instant.now()
+        }
     }
 
     // deleteAreaSetting
@@ -154,25 +59,6 @@ class TemperatureSettingsJdbcAdapterTest : AbstractJdbcAdapterTest() {
             .shouldBe(HeatingScheduleRepositoryError)
     }
 
-    @Test
-    fun `deleteAreaSetting() Deletes existing setting`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
-        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(aTemperatureInterval()))
-        sut.createSetting(setting).shouldBeRight()
-
-        sut.deleteAreaSetting(area.uuid).shouldBeRight()
-
-        tempSettingsRepo.findSettingByAreaId(area.uuid).shouldBeNull()
-    }
-
-    @Test
-    fun `deleteAreaSetting() Succeeds when no setting exists for area`() {
-        val missingAreaId = UUID.randomUUID()
-
-        sut.deleteAreaSetting(missingAreaId).shouldBeRight()
-    }
-
     // existsByAreaId
 
     @Test
@@ -182,37 +68,6 @@ class TemperatureSettingsJdbcAdapterTest : AbstractJdbcAdapterTest() {
         sut.existsByAreaId(UUID.randomUUID())
             .shouldBeLeft()
             .shouldBe(HeatingScheduleRepositoryError)
-    }
-
-    @Test
-    fun `existsByAreaId() Returns false when no setting exists for area`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
-
-        sut.existsByAreaId(area.uuid)
-            .shouldBeRight()
-            .shouldBe(false)
-    }
-
-    @Test
-    fun `existsByAreaId() Returns true when setting exists for area`() {
-        every { timeProvider.now() } returns Instant.now()
-        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
-        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = emptySet())
-        sut.createSetting(setting).shouldBeRight()
-
-        sut.existsByAreaId(area.uuid)
-            .shouldBeRight()
-            .shouldBe(true)
-    }
-
-    @Test
-    fun `existsByAreaId() Returns false when area does not exist in database`() {
-        val nonExistentAreaId = UUID.randomUUID()
-
-        sut.existsByAreaId(nonExistentAreaId)
-            .shouldBeRight()
-            .shouldBe(false)
     }
 
     // persistAreaTemperatureSetting

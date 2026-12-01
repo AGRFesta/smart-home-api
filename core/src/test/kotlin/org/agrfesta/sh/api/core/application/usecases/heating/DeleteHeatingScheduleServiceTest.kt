@@ -1,27 +1,27 @@
 package org.agrfesta.sh.api.core.application.usecases.heating
 
-import arrow.core.left
-import arrow.core.right
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
+import io.kotest.assertions.withClue
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
-import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
-import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
-import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
 import org.agrfesta.sh.api.domain.anArea
+import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
+import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class DeleteHeatingScheduleServiceTest {
 
-    private val areasRepository: AreasRepository = mockk()
-    private val temperatureSettingsRepository: TemperatureSettingsRepository = mockk()
+    private val areasRepository = FakeAreasRepository()
+    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(areasRepository)
     private val homeStateRefreshPublisher: HomeStateRefreshPublisher = mockk(relaxUnitFun = true)
 
     private val sut = DeleteHeatingScheduleService(
@@ -33,32 +33,38 @@ class DeleteHeatingScheduleServiceTest {
     @Test
     fun `execute() returns AreaNotFound when area does not exist`() {
         val areaId = UUID.randomUUID()
-        every { areasRepository.getAreaById(areaId) } returns AreaNotFound(areaId).left()
+        temperatureSettingsRepository.givenSetting(anAreaTemperatureSetting(areaId = areaId))
 
         sut.execute(areaId)
             .shouldBeLeft()
             .shouldBe(AreaNotFound(areaId))
 
-        verify(exactly = 0) { temperatureSettingsRepository.deleteAreaSetting(any()) }
+        withClue("a missing area should leave the stored setting in place") {
+            temperatureSettingsRepository.storedSetting(areaId).shouldNotBeNull()
+        }
     }
 
     @Test
     fun `execute() returns HeatingScheduleRepositoryError when area fetch fails with AreaRepositoryError`() {
         val areaId = UUID.randomUUID()
-        every { areasRepository.getAreaById(areaId) } returns AreaRepositoryError.left()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        areasRepository.givenReadFails()
+        temperatureSettingsRepository.givenSetting(anAreaTemperatureSetting(areaId = areaId))
 
         sut.execute(areaId)
             .shouldBeLeft()
             .shouldBe(HeatingScheduleRepositoryError)
 
-        verify(exactly = 0) { temperatureSettingsRepository.deleteAreaSetting(any()) }
+        withClue("a failed area fetch should leave the stored setting in place") {
+            temperatureSettingsRepository.storedSetting(areaId).shouldNotBeNull()
+        }
     }
 
     @Test
     fun `execute() returns HeatingScheduleRepositoryError when deleteAreaSetting fails`() {
         val areaId = UUID.randomUUID()
-        every { areasRepository.getAreaById(areaId) } returns anArea(uuid = areaId).right()
-        every { temperatureSettingsRepository.deleteAreaSetting(areaId) } returns HeatingScheduleRepositoryError.left()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        temperatureSettingsRepository.givenWriteFails()
 
         sut.execute(areaId)
             .shouldBeLeft()
@@ -68,17 +74,20 @@ class DeleteHeatingScheduleServiceTest {
     @Test
     fun `execute() returns Unit when area exists and deletion succeeds`() {
         val areaId = UUID.randomUUID()
-        every { areasRepository.getAreaById(areaId) } returns anArea(uuid = areaId).right()
-        every { temperatureSettingsRepository.deleteAreaSetting(areaId) } returns Unit.right()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        temperatureSettingsRepository.givenSetting(anAreaTemperatureSetting(areaId = areaId))
 
         sut.execute(areaId).shouldBeRight()
+
+        withClue("the setting of the area should be deleted") {
+            temperatureSettingsRepository.storedSetting(areaId).shouldBeNull()
+        }
     }
 
     @Test
     fun `execute() publishes home state refresh after a successful deletion`() {
         val areaId = UUID.randomUUID()
-        every { areasRepository.getAreaById(areaId) } returns anArea(uuid = areaId).right()
-        every { temperatureSettingsRepository.deleteAreaSetting(areaId) } returns Unit.right()
+        areasRepository.givenArea(anArea(uuid = areaId))
 
         sut.execute(areaId)
 
@@ -88,8 +97,8 @@ class DeleteHeatingScheduleServiceTest {
     @Test
     fun `execute() does not publish home state refresh when the deletion fails`() {
         val areaId = UUID.randomUUID()
-        every { areasRepository.getAreaById(areaId) } returns anArea(uuid = areaId).right()
-        every { temperatureSettingsRepository.deleteAreaSetting(areaId) } returns HeatingScheduleRepositoryError.left()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        temperatureSettingsRepository.givenWriteFails()
 
         sut.execute(areaId)
 
