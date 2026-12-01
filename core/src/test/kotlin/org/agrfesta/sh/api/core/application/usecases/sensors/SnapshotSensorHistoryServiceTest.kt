@@ -1,36 +1,38 @@
 package org.agrfesta.sh.api.core.application.usecases.sensors
 
-import arrow.core.left
-import arrow.core.right
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
+import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import org.agrfesta.sh.api.core.application.devices.DeviceModelCatalog
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.sensors.SensorsCurrentReadingsRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.sensors.SensorsHistoryDataRepository
-import org.agrfesta.sh.api.core.domain.devices.Device
+import org.agrfesta.sh.api.core.domain.commons.ThermoHygroData
 import org.agrfesta.sh.api.core.domain.devices.DeviceFeature.SENSOR
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
-import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
-import org.agrfesta.sh.api.core.domain.failures.ReadingsLookupError
-import org.agrfesta.sh.api.core.domain.failures.SensorHistoryRepositoryError
+import org.agrfesta.sh.api.core.domain.devices.SensorDataType.HUMIDITY
+import org.agrfesta.sh.api.core.domain.devices.SensorDataType.TEMPERATURE
+import org.agrfesta.sh.api.core.domain.devices.SensorHistoryData
 import org.agrfesta.sh.api.core.domain.failures.SnapshotSensorHistoryError
 import org.agrfesta.sh.api.domain.aDevice
 import org.agrfesta.sh.api.domain.aDevicePrototype
 import org.agrfesta.sh.api.domain.anActuator
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
+import org.agrfesta.sh.api.utils.FakeSensorsCurrentReadingsRepository
+import org.agrfesta.sh.api.utils.FakeSensorsHistoryDataRepository
 import org.agrfesta.test.mothers.aRandomThermoHygroData
 import org.agrfesta.test.mothers.nowNoMills
 import org.junit.jupiter.api.Test
+import java.time.Instant
 
 class SnapshotSensorHistoryServiceTest {
-    private val devicesRepository: DevicesRepository = mockk()
-    private val readingsRepository: SensorsCurrentReadingsRepository = mockk()
-    private val historyRepository: SensorsHistoryDataRepository = mockk()
+    private val devicesRepository = FakeDevicesRepository()
+    private val readingsRepository = FakeSensorsCurrentReadingsRepository()
+    private val historyRepository = FakeSensorsHistoryDataRepository(devicesRepository)
     private val timeProvider: TimeProvider = mockk()
 
     private val sensorModel = DeviceModel("test/sensor")
@@ -42,74 +44,96 @@ class SnapshotSensorHistoryServiceTest {
     /** A device whose persisted model resolves, via the catalog, to the SENSOR role. */
     private fun aSensorDevice() = aDevice(model = sensorModel)
 
+    /** The two history rows that a snapshot of [readings] at [time] stores. */
+    private fun historyOf(readings: ThermoHygroData, time: Instant) = listOf(
+        SensorHistoryData(time = time, type = TEMPERATURE, value = readings.temperature.value),
+        SensorHistoryData(time = time, type = HUMIDITY, value = readings.relativeHumidity.value)
+    )
+
     @Test fun `execute() returns Left(SnapshotSensorHistoryError) when device repository getAll() fails`() {
         // Given
-        every { devicesRepository.getAll() } returns DeviceRepositoryError.left()
+        val sensor = aSensorDevice()
+        devicesRepository.givenDevice(sensor)
+        readingsRepository.givenReadings(sensor, aRandomThermoHygroData())
+        every { timeProvider.now() } returns nowNoMills()
+        devicesRepository.givenReadFails()
 
         // When
         val result = sut.execute()
 
         // Then
         result.shouldBeLeft().shouldBeInstanceOf<SnapshotSensorHistoryError>()
-        verify(exactly = 0) { readingsRepository.findBy(any()) }
+        withClue("no history should be stored when the devices cannot be read") {
+            historyRepository.storedHistory(sensor.uuid).shouldBeEmpty()
+        }
     }
 
     @Test
-    fun `execute() returns Right(Unit) and does not interact with readings repository when device list is empty`() {
+    fun `execute() returns Right(Unit) and stores no history when device list is empty`() {
+        // When
+        val result = sut.execute()
+
+        // Then
+        result.shouldBeRight()
+        withClue("no history should be stored when there is no device") {
+            historyRepository.isEmpty() shouldBe true
+        }
+    }
+
+    @Test
+    fun `execute() returns Right(Unit) and stores no history when no sensor is present`() {
         // Given
-        every { devicesRepository.getAll() } returns emptyList<Device>().right()
+        val device = aDevice()
+        val actuator = anActuator()
+        devicesRepository.givenDevice(device, actuator)
+        readingsRepository.givenReadings(device, aRandomThermoHygroData())
+        readingsRepository.givenReadings(actuator, aRandomThermoHygroData())
+        every { timeProvider.now() } returns nowNoMills()
 
         // When
         val result = sut.execute()
 
         // Then
         result.shouldBeRight()
-        verify(exactly = 0) { readingsRepository.findBy(any()) }
+        withClue("no history should be stored for a device that is not a sensor") {
+            historyRepository.storedHistory(device.uuid).shouldBeEmpty()
+            historyRepository.storedHistory(actuator.uuid).shouldBeEmpty()
+        }
     }
 
     @Test
-    fun `execute() returns Right(Unit) and does not interact with readings repository when no sensor is present`() {
-        // Given
-        every { devicesRepository.getAll() } returns listOf(aDevice(), anActuator()).right()
-
-        // When
-        val result = sut.execute()
-
-        // Then
-        result.shouldBeRight()
-        verify(exactly = 0) { readingsRepository.findBy(any()) }
-    }
-
-    @Test
-    fun `execute() does not interact with history repository when readings lookup returns null for a sensor`() {
-        // Given
-        val sensor = aSensorDevice()
-        every { devicesRepository.getAll() } returns listOf(sensor).right()
-        every { readingsRepository.findBy(sensor) } returns null.right()
-
-        // When
-        val result = sut.execute()
-
-        // Then
-        result.shouldBeRight()
-        verify(exactly = 0) { historyRepository.persistTemperature(any(), any(), any()) }
-        verify(exactly = 0) { historyRepository.persistHumidity(any(), any(), any()) }
-    }
-
-    @Test
-    fun `execute() does not interact with history repository when readings lookup fails for a sensor`() {
+    fun `execute() stores no history for a sensor when readings lookup returns null`() {
         // Given
         val sensor = aSensorDevice()
-        every { devicesRepository.getAll() } returns listOf(sensor).right()
-        every { readingsRepository.findBy(sensor) } returns ReadingsLookupError(Exception("cache error")).left()
+        devicesRepository.givenDevice(sensor)
+        every { timeProvider.now() } returns nowNoMills()
 
         // When
         val result = sut.execute()
 
         // Then
         result.shouldBeRight()
-        verify(exactly = 0) { historyRepository.persistTemperature(any(), any(), any()) }
-        verify(exactly = 0) { historyRepository.persistHumidity(any(), any(), any()) }
+        withClue("no history should be stored for a sensor without readings") {
+            historyRepository.storedHistory(sensor.uuid).shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `execute() stores no history for a sensor when readings lookup fails`() {
+        // Given
+        val sensor = aSensorDevice()
+        devicesRepository.givenDevice(sensor)
+        readingsRepository.givenLookupFails(sensor)
+        every { timeProvider.now() } returns nowNoMills()
+
+        // When
+        val result = sut.execute()
+
+        // Then
+        result.shouldBeRight()
+        withClue("no history should be stored for a sensor whose readings cannot be read") {
+            historyRepository.storedHistory(sensor.uuid).shouldBeEmpty()
+        }
     }
 
     @Test
@@ -118,19 +142,18 @@ class SnapshotSensorHistoryServiceTest {
         val sensor = aSensorDevice()
         val readings = aRandomThermoHygroData()
         val now = nowNoMills()
-        every { devicesRepository.getAll() } returns listOf(sensor).right()
-        every { readingsRepository.findBy(sensor) } returns readings.right()
+        devicesRepository.givenDevice(sensor)
+        readingsRepository.givenReadings(sensor, readings)
         every { timeProvider.now() } returns now
-        every { historyRepository.persistTemperature(sensor.uuid, now, readings.temperature) } returns Unit.right()
-        every { historyRepository.persistHumidity(sensor.uuid, now, readings.relativeHumidity) } returns Unit.right()
 
         // When
         val result = sut.execute()
 
         // Then
         result.shouldBeRight()
-        verify(exactly = 1) { historyRepository.persistTemperature(sensor.uuid, now, readings.temperature) }
-        verify(exactly = 1) { historyRepository.persistHumidity(sensor.uuid, now, readings.relativeHumidity) }
+        withClue("the history should hold the temperature and the humidity of the sensor at the current instant") {
+            historyRepository.storedHistory(sensor.uuid) shouldContainExactlyInAnyOrder historyOf(readings, now)
+        }
     }
 
     @Test fun `execute() returns Right(Unit) and persists data independently for each sensor`() {
@@ -140,24 +163,22 @@ class SnapshotSensorHistoryServiceTest {
         val readings1 = aRandomThermoHygroData()
         val readings2 = aRandomThermoHygroData()
         val now = nowNoMills()
-        every { devicesRepository.getAll() } returns listOf(sensor1, sensor2).right()
-        every { readingsRepository.findBy(sensor1) } returns readings1.right()
-        every { readingsRepository.findBy(sensor2) } returns readings2.right()
+        devicesRepository.givenDevice(sensor1, sensor2)
+        readingsRepository.givenReadings(sensor1, readings1)
+        readingsRepository.givenReadings(sensor2, readings2)
         every { timeProvider.now() } returns now
-        every { historyRepository.persistTemperature(sensor1.uuid, now, readings1.temperature) } returns Unit.right()
-        every { historyRepository.persistHumidity(sensor1.uuid, now, readings1.relativeHumidity) } returns Unit.right()
-        every { historyRepository.persistTemperature(sensor2.uuid, now, readings2.temperature) } returns Unit.right()
-        every { historyRepository.persistHumidity(sensor2.uuid, now, readings2.relativeHumidity) } returns Unit.right()
 
         // When
         val result = sut.execute()
 
         // Then
         result.shouldBeRight()
-        verify(exactly = 1) { historyRepository.persistTemperature(sensor1.uuid, now, readings1.temperature) }
-        verify(exactly = 1) { historyRepository.persistHumidity(sensor1.uuid, now, readings1.relativeHumidity) }
-        verify(exactly = 1) { historyRepository.persistTemperature(sensor2.uuid, now, readings2.temperature) }
-        verify(exactly = 1) { historyRepository.persistHumidity(sensor2.uuid, now, readings2.relativeHumidity) }
+        withClue("the history of the first sensor should hold its own readings") {
+            historyRepository.storedHistory(sensor1.uuid) shouldContainExactlyInAnyOrder historyOf(readings1, now)
+        }
+        withClue("the history of the second sensor should hold its own readings") {
+            historyRepository.storedHistory(sensor2.uuid) shouldContainExactlyInAnyOrder historyOf(readings2, now)
+        }
     }
 
     @Test fun `execute() continues processing remaining sensors when one has no cached readings`() {
@@ -166,46 +187,46 @@ class SnapshotSensorHistoryServiceTest {
         val successSensor = aSensorDevice()
         val readings = aRandomThermoHygroData()
         val now = nowNoMills()
-        every { devicesRepository.getAll() } returns listOf(missingSensor, successSensor).right()
-        every { readingsRepository.findBy(missingSensor) } returns null.right()
-        every { readingsRepository.findBy(successSensor) } returns readings.right()
+        devicesRepository.givenDevice(missingSensor, successSensor)
+        readingsRepository.givenReadings(successSensor, readings)
         every { timeProvider.now() } returns now
-        every { historyRepository.persistTemperature(successSensor.uuid, now, readings.temperature) } returns
-            Unit.right()
-        every { historyRepository.persistHumidity(successSensor.uuid, now, readings.relativeHumidity) } returns
-            Unit.right()
 
         // When
         val result = sut.execute()
 
         // Then
         result.shouldBeRight()
-        verify(exactly = 0) { historyRepository.persistTemperature(missingSensor.uuid, any(), any()) }
-        verify(exactly = 0) { historyRepository.persistHumidity(missingSensor.uuid, any(), any()) }
-        verify(exactly = 1) { historyRepository.persistTemperature(successSensor.uuid, now, readings.temperature) }
-        verify(exactly = 1) { historyRepository.persistHumidity(successSensor.uuid, now, readings.relativeHumidity) }
+        withClue("no history should be stored for the sensor without readings") {
+            historyRepository.storedHistory(missingSensor.uuid).shouldBeEmpty()
+        }
+        withClue("the history of the sensor with readings should hold them") {
+            historyRepository.storedHistory(successSensor.uuid) shouldContainExactlyInAnyOrder
+                historyOf(readings, now)
+        }
     }
 
-    @Test fun `execute() does not query readings repository for non-sensor devices`() {
+    @Test fun `execute() stores no history for non-sensor devices`() {
         // Given
         val sensor = aSensorDevice()
         val nonSensor = aDevice()
         val readings = aRandomThermoHygroData()
         val now = nowNoMills()
-        every { devicesRepository.getAll() } returns listOf(sensor, nonSensor).right()
-        every { readingsRepository.findBy(sensor) } returns readings.right()
+        devicesRepository.givenDevice(sensor, nonSensor)
+        readingsRepository.givenReadings(sensor, readings)
+        readingsRepository.givenReadings(nonSensor, aRandomThermoHygroData())
         every { timeProvider.now() } returns now
-        every { historyRepository.persistTemperature(sensor.uuid, now, readings.temperature) } returns Unit.right()
-        every { historyRepository.persistHumidity(sensor.uuid, now, readings.relativeHumidity) } returns Unit.right()
 
         // When
         val result = sut.execute()
 
         // Then
         result.shouldBeRight()
-        verify(exactly = 0) { readingsRepository.findBy(nonSensor) }
-        verify(exactly = 1) { historyRepository.persistTemperature(sensor.uuid, now, readings.temperature) }
-        verify(exactly = 1) { historyRepository.persistHumidity(sensor.uuid, now, readings.relativeHumidity) }
+        withClue("no history should be stored for the device that is not a sensor") {
+            historyRepository.storedHistory(nonSensor.uuid).shouldBeEmpty()
+        }
+        withClue("the history of the sensor should hold its readings") {
+            historyRepository.storedHistory(sensor.uuid) shouldContainExactlyInAnyOrder historyOf(readings, now)
+        }
     }
 
     @Test fun `execute() continues processing when persistTemperature fails for a sensor`() {
@@ -213,20 +234,21 @@ class SnapshotSensorHistoryServiceTest {
         val sensor = aSensorDevice()
         val readings = aRandomThermoHygroData()
         val now = nowNoMills()
-        every { devicesRepository.getAll() } returns listOf(sensor).right()
-        every { readingsRepository.findBy(sensor) } returns readings.right()
+        devicesRepository.givenDevice(sensor)
+        readingsRepository.givenReadings(sensor, readings)
         every { timeProvider.now() } returns now
-        every { historyRepository.persistTemperature(sensor.uuid, now, readings.temperature) } returns
-            SensorHistoryRepositoryError.left()
-        every { historyRepository.persistHumidity(sensor.uuid, now, readings.relativeHumidity) } returns Unit.right()
+        historyRepository.givenPersistFails(TEMPERATURE)
 
         // When
         val result = sut.execute()
 
         // Then
         result.shouldBeRight()
-        verify(exactly = 1) { historyRepository.persistTemperature(sensor.uuid, now, readings.temperature) }
-        verify(exactly = 1) { historyRepository.persistHumidity(sensor.uuid, now, readings.relativeHumidity) }
+        withClue("the humidity should be stored although the temperature failed") {
+            historyRepository.storedHistory(sensor.uuid) shouldContainExactlyInAnyOrder listOf(
+                SensorHistoryData(time = now, type = HUMIDITY, value = readings.relativeHumidity.value)
+            )
+        }
     }
 
     @Test fun `execute() continues processing when persistHumidity fails for a sensor`() {
@@ -234,19 +256,20 @@ class SnapshotSensorHistoryServiceTest {
         val sensor = aSensorDevice()
         val readings = aRandomThermoHygroData()
         val now = nowNoMills()
-        every { devicesRepository.getAll() } returns listOf(sensor).right()
-        every { readingsRepository.findBy(sensor) } returns readings.right()
+        devicesRepository.givenDevice(sensor)
+        readingsRepository.givenReadings(sensor, readings)
         every { timeProvider.now() } returns now
-        every { historyRepository.persistTemperature(sensor.uuid, now, readings.temperature) } returns Unit.right()
-        every { historyRepository.persistHumidity(sensor.uuid, now, readings.relativeHumidity) } returns
-            SensorHistoryRepositoryError.left()
+        historyRepository.givenPersistFails(HUMIDITY)
 
         // When
         val result = sut.execute()
 
         // Then
         result.shouldBeRight()
-        verify(exactly = 1) { historyRepository.persistTemperature(sensor.uuid, now, readings.temperature) }
-        verify(exactly = 1) { historyRepository.persistHumidity(sensor.uuid, now, readings.relativeHumidity) }
+        withClue("the temperature should be stored although the humidity failed") {
+            historyRepository.storedHistory(sensor.uuid) shouldContainExactlyInAnyOrder listOf(
+                SensorHistoryData(time = now, type = TEMPERATURE, value = readings.temperature.value)
+            )
+        }
     }
 }

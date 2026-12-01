@@ -19,10 +19,12 @@ import java.util.UUID
  * In-memory [AlertsRepository] for state-based tests: arrange with [givenAlert], assert on [storedAlert]
  * and [storedAlerts]. [AlertsRepositoryContract] keeps its outcomes aligned with the JDBC adapter.
  * [givenReadFails] makes every later [getAlerts] return [AlertRepositoryError]; [givenWriteFails] makes
- * every later write return [AlertRepositoryError] and change nothing.
+ * every later write return [AlertRepositoryError] and change nothing. [readsOf] counts the [getAlerts]
+ * calls for a status, failed ones included.
  */
 class FakeAlertsRepository : AlertsRepository {
     private val store = linkedMapOf<UUID, Alert>()
+    private val reads = mutableListOf<AlertStatus?>()
     private var readFails = false
     private var writeFails = false
 
@@ -43,13 +45,17 @@ class FakeAlertsRepository : AlertsRepository {
 
     fun storedAlerts(): Collection<Alert> = store.values.toList()
 
+    fun readsOf(status: AlertStatus?): Int = reads.count { it == status }
+
     /** Returns the alerts in insertion order; the port defines no order, so a test must not assert one. */
-    override fun getAlerts(status: AlertStatus?): Either<GetAlertsFailure, Collection<Alert>> =
-        if (readFails) {
+    override fun getAlerts(status: AlertStatus?): Either<GetAlertsFailure, Collection<Alert>> {
+        reads += status
+        return if (readFails) {
             AlertRepositoryError.left()
         } else {
             store.values.filter { status == null || it.lifecycle.status == status }.right()
         }
+    }
 
     /** Returns [AlertAlreadyOpen] for a stored uuid too, as the adapter maps every duplicate key to it. */
     override fun create(alert: Alert): Either<AlertCreationFailure, Unit> = when {

@@ -11,29 +11,20 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
-import org.agrfesta.sh.api.core.application.ports.outbounds.alerts.AlertsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevicesRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.sensors.SensorsCurrentReadingsRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.PropertyRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldFailure
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldSuccess
 import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
 import org.agrfesta.sh.api.core.application.usecases.heating.HeatingStrategySelector.Companion.HEATING_STRATEGY_KEY
+import org.agrfesta.sh.api.core.domain.alerts.AlertLifecycle
 import org.agrfesta.sh.api.core.domain.alerts.AlertStatus
 import org.agrfesta.sh.api.core.domain.alerts.AlertTarget
 import org.agrfesta.sh.api.core.domain.alerts.AlertType
-import org.agrfesta.sh.api.core.domain.commons.PropertyEntry
 import org.agrfesta.sh.api.core.domain.commons.average
 import org.agrfesta.sh.api.core.domain.devices.Provider
-import org.agrfesta.sh.api.core.domain.failures.AlertRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.DashboardRepositoryError
-import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
-import org.agrfesta.sh.api.core.domain.failures.PropertyRepositoryError
-import org.agrfesta.sh.api.core.domain.failures.ReadingsLookupError
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.aTemperatureInterval
@@ -41,19 +32,28 @@ import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAlert
 import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
+import org.agrfesta.sh.api.utils.FakeAlertsRepository
+import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakePropertyRepository
+import org.agrfesta.sh.api.utils.FakeSensorsCurrentReadingsRepository
+import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aRandomTemperature
 import org.agrfesta.test.mothers.aRandomThermoHygroData
 import org.junit.jupiter.api.Test
+import java.time.Instant
 import java.time.LocalTime
 import java.util.UUID
 
 class GetHomeDashboardServiceTest {
-    private val propertyRepository: PropertyRepository = mockk()
+    private val propertyRepository = FakePropertyRepository()
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
-    private val sensorsCurrentReadingsRepository: SensorsCurrentReadingsRepository = mockk()
-    private val temperatureSettingsRepository: TemperatureSettingsRepository = mockk()
+    private val sensorsCurrentReadingsRepository = FakeSensorsCurrentReadingsRepository()
+
+    /** Only [FakeTemperatureSettingsRepository.createSetting] reads it, and the dashboard never creates a setting. */
+    private val areasRepository = FakeAreasRepository()
+    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(areasRepository)
     private val timeProvider: TimeProvider = mockk()
-    private val alertsRepository: AlertsRepository = mockk()
+    private val alertsRepository = FakeAlertsRepository()
 
     private val sut = GetHomeDashboardService(
         propertyRepository,
@@ -65,19 +65,14 @@ class GetHomeDashboardServiceTest {
     )
 
     init {
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns null.right()
-        every { propertyRepository.findEntry(HEATING_STRATEGY_KEY) } returns null.right()
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns emptyList<Nothing>().right()
-        every { temperatureSettingsRepository.findAreaSetting(any()) } returns null.right()
-        every { sensorsCurrentReadingsRepository.findBy(any()) } returns null.right()
         every { timeProvider.currentLocalTime() } returns LocalTime.NOON
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns emptyList<Nothing>().right()
     }
 
     // heatingActive ///////////////////////////////////////////////////////////////////////////////////////////////////
 
     @Test fun `execute() heatingActive is true when heating_enabled property is true`() {
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyEntry("true").right()
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
 
         val result = sut.execute().shouldBeRight()
 
@@ -85,7 +80,7 @@ class GetHomeDashboardServiceTest {
     }
 
     @Test fun `execute() heatingActive is true when heating_enabled property is TRUE (case insensitive)`() {
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyEntry("TRUE").right()
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "TRUE")
 
         val result = sut.execute().shouldBeRight()
 
@@ -93,7 +88,7 @@ class GetHomeDashboardServiceTest {
     }
 
     @Test fun `execute() heatingActive is false when heating_enabled property is false`() {
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyEntry("false").right()
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
 
         val result = sut.execute().shouldBeRight()
 
@@ -107,9 +102,7 @@ class GetHomeDashboardServiceTest {
     }
 
     @Test fun `execute() heatingActive is a field failure when heating_enabled lookup fails`() {
-        every {
-            propertyRepository.findEntry(HEATING_ENABLED_KEY)
-        } returns PropertyRepositoryError.left()
+        propertyRepository.givenReadFails()
 
         val result = sut.execute().shouldBeRight()
 
@@ -121,7 +114,7 @@ class GetHomeDashboardServiceTest {
     // strategy ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     @Test fun `execute() strategy is ECONOMY when heating_strategy property is ECONOMY`() {
-        every { propertyRepository.findEntry(HEATING_STRATEGY_KEY) } returns PropertyEntry("ECONOMY").right()
+        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, "ECONOMY")
 
         val result = sut.execute().shouldBeRight()
 
@@ -129,7 +122,7 @@ class GetHomeDashboardServiceTest {
     }
 
     @Test fun `execute() strategy is COMFORT when heating_strategy property is comfort (case insensitive)`() {
-        every { propertyRepository.findEntry(HEATING_STRATEGY_KEY) } returns PropertyEntry("comfort").right()
+        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, "comfort")
 
         val result = sut.execute().shouldBeRight()
 
@@ -137,7 +130,7 @@ class GetHomeDashboardServiceTest {
     }
 
     @Test fun `execute() strategy is COMFORT when heating_strategy property has surrounding spaces`() {
-        every { propertyRepository.findEntry(HEATING_STRATEGY_KEY) } returns PropertyEntry("  comfort  ").right()
+        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, "  comfort  ")
 
         val result = sut.execute().shouldBeRight()
 
@@ -153,7 +146,7 @@ class GetHomeDashboardServiceTest {
     }
 
     @Test fun `execute() strategy is null when heating_strategy property has an unrecognized value`() {
-        every { propertyRepository.findEntry(HEATING_STRATEGY_KEY) } returns PropertyEntry("UNKNOWN").right()
+        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, "UNKNOWN")
 
         val result = sut.execute().shouldBeRight()
 
@@ -161,9 +154,7 @@ class GetHomeDashboardServiceTest {
     }
 
     @Test fun `execute() strategy is a field failure when heating_strategy lookup fails`() {
-        every {
-            propertyRepository.findEntry(HEATING_STRATEGY_KEY)
-        } returns PropertyRepositoryError.left()
+        propertyRepository.givenReadFails()
 
         val result = sut.execute().shouldBeRight()
 
@@ -226,7 +217,7 @@ class GetHomeDashboardServiceTest {
         val data = aRandomThermoHygroData()
         val area = anAreaWithDevicesView(sensors = listOf(sensor))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor) } returns data.right()
+        sensorsCurrentReadingsRepository.givenReadings(sensor, data)
 
         val result = sut.execute().shouldBeRight()
 
@@ -241,7 +232,6 @@ class GetHomeDashboardServiceTest {
         val sensor = aSensor()
         val area = anAreaWithDevicesView(sensors = listOf(sensor))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor) } returns null.right()
 
         val result = sut.execute().shouldBeRight()
 
@@ -260,8 +250,8 @@ class GetHomeDashboardServiceTest {
         val data2 = aRandomThermoHygroData()
         val area = anAreaWithDevicesView(sensors = listOf(sensor1, sensor2))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor1) } returns data1.right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor2) } returns data2.right()
+        sensorsCurrentReadingsRepository.givenReadings(sensor1, data1)
+        sensorsCurrentReadingsRepository.givenReadings(sensor2, data2)
 
         val result = sut.execute().shouldBeRight()
 
@@ -279,8 +269,7 @@ class GetHomeDashboardServiceTest {
         val data = aRandomThermoHygroData()
         val area = anAreaWithDevicesView(sensors = listOf(sensor1, sensor2))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor1) } returns data.right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor2) } returns null.right()
+        sensorsCurrentReadingsRepository.givenReadings(sensor1, data)
 
         val result = sut.execute().shouldBeRight()
 
@@ -295,8 +284,7 @@ class GetHomeDashboardServiceTest {
         val sensor = aSensor()
         val area = anAreaWithDevicesView(sensors = listOf(sensor))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor) } returns
-            ReadingsLookupError(Exception("cache error")).left()
+        sensorsCurrentReadingsRepository.givenLookupFails(sensor)
 
         val result = sut.execute().shouldBeRight()
 
@@ -313,9 +301,8 @@ class GetHomeDashboardServiceTest {
         val data = aRandomThermoHygroData()
         val area = anAreaWithDevicesView(sensors = listOf(failingSensor, workingSensor))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(failingSensor) } returns
-            ReadingsLookupError(Exception("cache error")).left()
-        every { sensorsCurrentReadingsRepository.findBy(workingSensor) } returns data.right()
+        sensorsCurrentReadingsRepository.givenLookupFails(failingSensor)
+        sensorsCurrentReadingsRepository.givenReadings(workingSensor, data)
 
         val result = sut.execute().shouldBeRight()
 
@@ -331,8 +318,7 @@ class GetHomeDashboardServiceTest {
     @Test fun `execute() area heating targetTemperature is null when no temperature setting exists for the area`() {
         val area = anAreaWithDevicesView()
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { temperatureSettingsRepository.findAreaSetting(area.uuid) } returns null.right()
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyEntry("true").right()
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
 
         val result = sut.execute().shouldBeRight()
 
@@ -348,8 +334,8 @@ class GetHomeDashboardServiceTest {
         val area = anAreaWithDevicesView()
         val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = emptySet())
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { temperatureSettingsRepository.findAreaSetting(area.uuid) } returns setting.right()
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyEntry("true").right()
+        temperatureSettingsRepository.givenSetting(setting)
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
         every { timeProvider.currentLocalTime() } returns LocalTime.of(12, 0)
 
         val result = sut.execute().shouldBeRight()
@@ -371,8 +357,8 @@ class GetHomeDashboardServiceTest {
         )
         val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(interval))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { temperatureSettingsRepository.findAreaSetting(area.uuid) } returns setting.right()
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyEntry("true").right()
+        temperatureSettingsRepository.givenSetting(setting)
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
         every { timeProvider.currentLocalTime() } returns LocalTime.of(14, 0)
 
         val result = sut.execute().shouldBeRight()
@@ -387,9 +373,8 @@ class GetHomeDashboardServiceTest {
     @Test fun `execute() area heating targetTemperature is a FieldFailure when temperature settings lookup fails`() {
         val area = anAreaWithDevicesView()
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { temperatureSettingsRepository.findAreaSetting(area.uuid) } returns
-            HeatingScheduleRepositoryError.left()
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyEntry("true").right()
+        temperatureSettingsRepository.givenReadFails()
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
 
         val result = sut.execute().shouldBeRight()
 
@@ -404,8 +389,8 @@ class GetHomeDashboardServiceTest {
         val area = anAreaWithDevicesView()
         val setting = anAreaTemperatureSetting(areaId = area.uuid)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { temperatureSettingsRepository.findAreaSetting(area.uuid) } returns setting.right()
-        every { propertyRepository.findEntry(HEATING_ENABLED_KEY) } returns PropertyEntry("false").right()
+        temperatureSettingsRepository.givenSetting(setting)
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
 
         val result = sut.execute().shouldBeRight()
 
@@ -420,10 +405,8 @@ class GetHomeDashboardServiceTest {
         val area = anAreaWithDevicesView()
         val setting = anAreaTemperatureSetting(areaId = area.uuid)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { temperatureSettingsRepository.findAreaSetting(area.uuid) } returns setting.right()
-        every {
-            propertyRepository.findEntry(HEATING_ENABLED_KEY)
-        } returns PropertyRepositoryError.left()
+        temperatureSettingsRepository.givenSetting(setting)
+        propertyRepository.givenReadFails()
 
         val result = sut.execute().shouldBeRight()
 
@@ -454,7 +437,7 @@ class GetHomeDashboardServiceTest {
         val data = aRandomThermoHygroData()
         val area = anAreaWithDevicesView(sensors = listOf(sensor))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor) } returns data.right()
+        sensorsCurrentReadingsRepository.givenReadings(sensor, data)
 
         val result = sut.execute().shouldBeRight()
 
@@ -469,7 +452,6 @@ class GetHomeDashboardServiceTest {
         val sensor = aSensor()
         val area = anAreaWithDevicesView(sensors = listOf(sensor))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor) } returns null.right()
 
         val result = sut.execute().shouldBeRight()
 
@@ -487,8 +469,8 @@ class GetHomeDashboardServiceTest {
         val data2 = aRandomThermoHygroData()
         val area = anAreaWithDevicesView(sensors = listOf(sensor1, sensor2))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor1) } returns data1.right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor2) } returns data2.right()
+        sensorsCurrentReadingsRepository.givenReadings(sensor1, data1)
+        sensorsCurrentReadingsRepository.givenReadings(sensor2, data2)
 
         val result = sut.execute().shouldBeRight()
 
@@ -506,8 +488,7 @@ class GetHomeDashboardServiceTest {
         val data = aRandomThermoHygroData()
         val area = anAreaWithDevicesView(sensors = listOf(sensor1, sensor2))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor1) } returns data.right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor2) } returns null.right()
+        sensorsCurrentReadingsRepository.givenReadings(sensor1, data)
 
         val result = sut.execute().shouldBeRight()
 
@@ -522,8 +503,7 @@ class GetHomeDashboardServiceTest {
         val sensor = aSensor()
         val area = anAreaWithDevicesView(sensors = listOf(sensor))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(sensor) } returns
-            ReadingsLookupError(Exception("cache error")).left()
+        sensorsCurrentReadingsRepository.givenLookupFails(sensor)
 
         val result = sut.execute().shouldBeRight()
 
@@ -540,9 +520,8 @@ class GetHomeDashboardServiceTest {
         val data = aRandomThermoHygroData()
         val area = anAreaWithDevicesView(sensors = listOf(failingSensor, workingSensor))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { sensorsCurrentReadingsRepository.findBy(failingSensor) } returns
-            ReadingsLookupError(Exception("cache error")).left()
-        every { sensorsCurrentReadingsRepository.findBy(workingSensor) } returns data.right()
+        sensorsCurrentReadingsRepository.givenLookupFails(failingSensor)
+        sensorsCurrentReadingsRepository.givenReadings(workingSensor, data)
 
         val result = sut.execute().shouldBeRight()
 
@@ -556,13 +535,27 @@ class GetHomeDashboardServiceTest {
     // activeAlerts ////////////////////////////////////////////////////////////////////////////////////////////////////
 
     @Test fun `execute() area activeAlerts is an empty set when there are no open alerts`() {
-        val area = anAreaWithDevicesView()
+        val area = anAreaWithDevicesView(sensors = listOf(aSensor()))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns emptyList<Nothing>().right()
 
         val result = sut.execute().shouldBeRight()
 
-        withClue("activeAlerts") {
+        withClue("activeAlerts should be empty when no alert is stored") {
+            result.areas.shouldNotBeEmpty().first().activeAlerts shouldBe FieldSuccess(emptySet<AlertType>())
+        }
+    }
+
+    @Test fun `execute() area activeAlerts is an empty set when the only alert of the area's devices is resolved`() {
+        val sensor = aSensor()
+        val area = anAreaWithDevicesView(sensors = listOf(sensor))
+        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
+        alertsRepository.givenAlert(
+            anAlert(target = AlertTarget.Device(sensor.uuid), lifecycle = AlertLifecycle.Resolved(Instant.now()))
+        )
+
+        val result = sut.execute().shouldBeRight()
+
+        withClue("activeAlerts should ignore a resolved alert on a device of the area") {
             result.areas.shouldNotBeEmpty().first().activeAlerts shouldBe FieldSuccess(emptySet<AlertType>())
         }
     }
@@ -571,8 +564,7 @@ class GetHomeDashboardServiceTest {
         val sensor = aSensor()
         val area = anAreaWithDevicesView(sensors = listOf(sensor))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns
-            listOf(anAlert(type = AlertType.BATTERY_LOW, target = AlertTarget.Device(sensor.uuid))).right()
+        alertsRepository.givenAlert(anAlert(type = AlertType.BATTERY_LOW, target = AlertTarget.Device(sensor.uuid)))
 
         val result = sut.execute().shouldBeRight()
 
@@ -585,11 +577,11 @@ class GetHomeDashboardServiceTest {
         val sensor = aSensor()
         val area = anAreaWithDevicesView(sensors = listOf(sensor))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns listOf(
+        alertsRepository.givenAlert(
             anAlert(target = AlertTarget.Device(UUID.randomUUID())),
             anAlert(target = AlertTarget.Provider(Provider.SWITCHBOT)),
             anAlert(target = AlertTarget.Global)
-        ).right()
+        )
 
         val result = sut.execute().shouldBeRight()
 
@@ -603,8 +595,7 @@ class GetHomeDashboardServiceTest {
         val actuator = anActuator()
         val area = anAreaWithDevicesView(actuators = listOf(actuator))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns
-            listOf(anAlert(type = AlertType.BATTERY_LOW, target = AlertTarget.Device(actuator.uuid))).right()
+        alertsRepository.givenAlert(anAlert(type = AlertType.BATTERY_LOW, target = AlertTarget.Device(actuator.uuid)))
 
         val result = sut.execute().shouldBeRight()
 
@@ -617,7 +608,7 @@ class GetHomeDashboardServiceTest {
         val area1 = anAreaWithDevicesView(sensors = listOf(aSensor()))
         val area2 = anAreaWithDevicesView()
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area1, area2).right()
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns AlertRepositoryError.left()
+        alertsRepository.givenReadFails()
 
         val result = sut.execute().shouldBeRight()
 
@@ -632,10 +623,11 @@ class GetHomeDashboardServiceTest {
         val area1 = anAreaWithDevicesView(sensors = listOf(aSensor()))
         val area2 = anAreaWithDevicesView(sensors = listOf(aSensor()), actuators = listOf(anActuator()))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area1, area2).right()
-        every { alertsRepository.getAlerts(AlertStatus.OPEN) } returns emptyList<Nothing>().right()
 
         sut.execute().shouldBeRight()
 
-        verify(exactly = 1) { alertsRepository.getAlerts(AlertStatus.OPEN) }
+        withClue("the open alerts should be read once for the whole dashboard") {
+            alertsRepository.readsOf(AlertStatus.OPEN) shouldBe 1
+        }
     }
 }
