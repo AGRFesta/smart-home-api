@@ -8,6 +8,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
@@ -27,12 +28,38 @@ class SetHeatingEnabledServiceTest {
     private val factory: ProviderDevicesFactory = mockk {
         every { provider } returns Provider.SWITCHBOT
     }
+    private val heatingEvaluationRequester: HeatingEvaluationRequester = mockk(relaxUnitFun = true)
     private val sut = SetHeatingEnabledService(
         propertyRepository,
         homeStateRefreshPublisher,
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
-        HeatingActuationLock()
+        HeatingActuationLock(),
+        heatingEvaluationRequester
     )
+
+    @Test fun `execute() requests a heating evaluation after enabling heating`() {
+        // Given
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
+
+        // When
+        sut.execute(true)
+
+        // Then
+        verify(exactly = 1) { heatingEvaluationRequester.request() }
+    }
+
+    @Test fun `execute() requests no heating evaluation when enabling heating cannot be saved`() {
+        // Given
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
+        propertyRepository.givenUpsertFails()
+
+        // When
+        val result = sut.execute(true)
+
+        // Then
+        result.shouldBeLeft() shouldBe PropertyRepositoryError
+        verify(exactly = 0) { heatingEvaluationRequester.request() }
+    }
 
     @Test fun `execute() saves heating_enabled as true when heating is enabled`() {
         // Given

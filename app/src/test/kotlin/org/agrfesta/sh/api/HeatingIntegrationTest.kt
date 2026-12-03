@@ -12,8 +12,8 @@ import io.restassured.http.ContentType
 import io.restassured.path.json.JsonPath
 import kotlinx.coroutines.runBlocking
 import org.agrfesta.sh.api.controllers.authenticated
-import org.agrfesta.sh.api.core.application.ports.inbounds.areas.AssignActuatorToAreaUseCase
 import org.agrfesta.sh.api.core.application.ports.outbounds.Cache
+import org.agrfesta.sh.api.core.application.ports.outbounds.areas.ActuatorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
@@ -44,7 +44,7 @@ class HeatingIntegrationTest(
     private val propertyRepository: PropertyJdbcRepository,
     private val areasRepository: AreasRepository,
     private val devicesRepository: DevicesRepository,
-    private val assignActuatorToArea: AssignActuatorToAreaUseCase,
+    private val actuatorsAssignmentsRepository: ActuatorsAssignmentsRepository,
     private val netatmoClientAsserter: NetatmoClientAsserter,
     private val cache: Cache
 ) : AbstractIntegrationTest() {
@@ -77,7 +77,7 @@ class HeatingIntegrationTest(
         areasRepository.save(livingRoom)
         val assigned = randomGenerator.uuid()
         devicesRepository.create(assigned, aSmartherData()).shouldBeRight()
-        assignActuatorToArea.execute(livingRoom.uuid, assigned).shouldBeRight()
+        actuatorsAssignmentsRepository.assign(livingRoom.uuid, assigned).shouldBeRight()
         devicesRepository.create(randomGenerator.uuid(), aSmartherData()).shouldBeRight()
 
         // When

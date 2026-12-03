@@ -1,12 +1,29 @@
 # Heating API
 
+## Evaluation after a change
+
+The heating evaluation reads the temperatures and the targets, then commands the heaters. It runs every
+15 minutes. A successful call to one of these endpoints also requests an evaluation at once:
+
+- `PUT /heating/enabled`, when it enables heating
+- `PUT /heating/strategy`
+- `PUT` and `DELETE /areas/{areaId}/heating-schedule`
+- `PUT` and `DELETE /areas/{areaId}/sensors/{deviceId}`
+- `PUT` and `DELETE /areas/{areaId}/actuators/{deviceId}`
+- `DELETE /areas/{id}`
+
+The response does not wait for the evaluation, and a failure of the evaluation does not change the
+response. The evaluation waits for any evaluation in progress, then reads the new values. Each call
+requests its own evaluation.
+
 ## PUT /heating/enabled
 
 Switches heating on or off by saving the `heating.enabled` flag. The `heating.enabled` flag decides
 whether the heating evaluation drives the heaters. While the flag is `false`, the evaluation commands
 no heater.
 
-- **Enabling** commands no heater: the next evaluation drives them.
+- **Enabling** requests an [evaluation after the change](#evaluation-after-a-change), which commands the
+  heaters.
 - **Disabling** saves the flag, then sends OFF once to every registered heater, assigned to an area or
   not. A registered heater is a persisted device whose driver is a heater. A failed OFF does not stop
   the others, and nothing retries it: the response lists it in `failedHeaters`, and the caller
@@ -90,7 +107,8 @@ safe.
 
 Sets the shared heating strategy by saving the `heating.strategy` property. The shared heating
 strategy decides how the heating evaluation drives the heaters shared by several areas: `ECONOMY` or
-`COMFORT`. This endpoint commands no heater: the next evaluation applies the new value.
+`COMFORT`. A save requests an [evaluation after the change](#evaluation-after-a-change), which applies
+the new value.
 
 A save sends at least one update to the clients of [`GET /home/stream`](home.md#get-homestream), and
 [`GET /home`](home.md#get-home) reports the strategy as `globalState.strategy`.
@@ -144,6 +162,10 @@ clients receive no update.
 ---
 
 # Design notes
+
+**A requested evaluation runs on its own thread.** The provider calls of an evaluation can take minutes,
+and the caller of the endpoint does not need their outcome. The requests wait in memory, so a restart
+loses them. The evaluation every 15 minutes then applies the change.
 
 **Only a JSON boolean is accepted.** The shared JSON mapper converts `"true"` and `1` into a boolean.
 A client that sends a string or a number has a bug, and converting its value would hide that bug.

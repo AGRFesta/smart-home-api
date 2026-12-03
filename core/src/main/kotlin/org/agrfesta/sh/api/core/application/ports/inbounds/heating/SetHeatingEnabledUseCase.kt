@@ -7,7 +7,7 @@ import org.agrfesta.sh.api.core.domain.heating.SetHeatingEnabledReport
 interface SetHeatingEnabledUseCase {
 
     /**
-     * Saves the `heating.enabled` flag. Enabling commands no heater: the next heating evaluation drives them.
+     * Saves the `heating.enabled` flag. Enabling then requests a heating evaluation, without waiting for it.
      * Disabling then sends OFF once to every registered heater, after any heating evaluation in progress;
      * a failed OFF does not stop the others and is not retried. See `docs/api/heating.md`.
      *

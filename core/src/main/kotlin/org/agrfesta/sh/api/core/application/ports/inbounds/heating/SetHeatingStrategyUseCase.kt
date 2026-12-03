@@ -7,7 +7,7 @@ import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 interface SetHeatingStrategyUseCase {
 
     /**
-     * Saves the `heating.strategy` property. No heater is commanded: the next heating evaluation applies it.
+     * Saves the `heating.strategy` property. Then requests a heating evaluation, without waiting for it.
      *
      * @param strategy the shared heating strategy to save.
      * @return [Either.Right] with [Unit] once the strategy is saved,

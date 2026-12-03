@@ -8,6 +8,7 @@ import org.agrfesta.sh.api.core.application.ports.inbounds.areas.AssignSensorToA
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.SensorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.domain.devices.DeviceFeature
 import org.agrfesta.sh.api.core.domain.failures.AreaFetchFailure
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
@@ -26,7 +27,8 @@ class AssignSensorToAreaService(
     private val areasRepository: AreasRepository,
     private val devicesRepository: DevicesRepository,
     private val sensorsAssignmentsRepository: SensorsAssignmentsRepository,
-    private val catalog: DeviceModelCatalog
+    private val catalog: DeviceModelCatalog,
+    private val heatingEvaluationRequester: HeatingEvaluationRequester
 ) : AssignSensorToAreaUseCase {
 
     override fun execute(areaId: UUID, deviceId: UUID): Either<SensorAssignmentFailure, Unit> =
@@ -44,6 +46,7 @@ class AssignSensorToAreaService(
                         }
                     }
             }
+            .onRight { heatingEvaluationRequester.request() }
 
     private fun AreaFetchFailure.toSensorFailure(): SensorAssignmentFailure = when (this) {
         is AreaNotFound -> this

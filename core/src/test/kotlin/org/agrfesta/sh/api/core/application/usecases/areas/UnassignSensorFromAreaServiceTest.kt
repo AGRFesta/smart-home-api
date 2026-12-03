@@ -6,6 +6,9 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.mockk.mockk
+import io.mockk.verify
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
 import org.agrfesta.sh.api.core.domain.failures.SensorNotAssigned
@@ -23,7 +26,40 @@ class UnassignSensorFromAreaServiceTest {
     private val devicesRepository = FakeDevicesRepository()
     private val sensorsAssignmentsRepository = FakeSensorsAssignmentsRepository(areasRepository, devicesRepository)
 
-    private val sut = UnassignSensorFromAreaService(areasRepository, devicesRepository, sensorsAssignmentsRepository)
+    private val heatingEvaluationRequester: HeatingEvaluationRequester = mockk(relaxUnitFun = true)
+
+    private val sut = UnassignSensorFromAreaService(
+        areasRepository,
+        devicesRepository,
+        sensorsAssignmentsRepository,
+        heatingEvaluationRequester
+    )
+
+    @Test fun `execute() requests a heating evaluation after unassigning the sensor`() {
+        // Given
+        val area = anArea().also { areasRepository.givenArea(it) }
+        val device = aSensor().also { devicesRepository.givenDevice(it) }
+        sensorsAssignmentsRepository.givenAssignment(area.uuid, device.uuid)
+
+        // When
+        sut.execute(areaId = area.uuid, deviceId = device.uuid)
+
+        // Then
+        verify(exactly = 1) { heatingEvaluationRequester.request() }
+    }
+
+    @Test fun `execute() requests no heating evaluation when the sensor is not assigned to the area`() {
+        // Given
+        val area = anArea().also { areasRepository.givenArea(it) }
+        val device = aSensor().also { devicesRepository.givenDevice(it) }
+
+        // When
+        val result = sut.execute(areaId = area.uuid, deviceId = device.uuid)
+
+        // Then
+        result.shouldBeLeft().shouldBe(SensorNotAssigned)
+        verify(exactly = 0) { heatingEvaluationRequester.request() }
+    }
 
     @Test fun `execute() returns Right(Unit) on success`() {
         val area = anArea().also { areasRepository.givenArea(it) }

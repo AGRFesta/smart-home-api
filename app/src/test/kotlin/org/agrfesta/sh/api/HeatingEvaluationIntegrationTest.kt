@@ -8,11 +8,11 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.ktor.http.HttpStatusCode
 import io.mockk.coEvery
-import org.agrfesta.sh.api.core.application.ports.inbounds.areas.AssignActuatorToAreaUseCase
-import org.agrfesta.sh.api.core.application.ports.inbounds.areas.AssignSensorToAreaUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.EvaluateHeatingStateUseCase
 import org.agrfesta.sh.api.core.application.ports.outbounds.Cache
+import org.agrfesta.sh.api.core.application.ports.outbounds.areas.ActuatorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.areas.SensorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
@@ -43,8 +43,8 @@ class HeatingEvaluationIntegrationTest(
     private val evaluateHeatingState: EvaluateHeatingStateUseCase,
     private val areasRepository: AreasRepository,
     private val devicesRepository: DevicesRepository,
-    private val assignSensorToArea: AssignSensorToAreaUseCase,
-    private val assignActuatorToArea: AssignActuatorToAreaUseCase,
+    private val sensorsAssignmentsRepository: SensorsAssignmentsRepository,
+    private val actuatorsAssignmentsRepository: ActuatorsAssignmentsRepository,
     private val temperatureSettingsRepository: TemperatureSettingsRepository,
     private val propertyRepository: PropertyJdbcRepository,
     private val netatmoClientAsserter: NetatmoClientAsserter,
@@ -70,12 +70,12 @@ class HeatingEvaluationIntegrationTest(
         val meterData = aSensorProviderData(model = DeviceModel("switchbot/Meter"))
         val meterId = randomGenerator.uuid()
         devicesRepository.create(meterId, meterData).shouldBeRight()
-        assignSensorToArea.execute(livingRoom.uuid, meterId).shouldBeRight()
+        sensorsAssignmentsRepository.assign(livingRoom.uuid, meterId).shouldBeRight()
         coEvery { switchBotDevicesClient.getDeviceStatus(meterData.deviceProviderId) } returns
             objectMapper.readTree("""{"body":{"temperature":18.0,"humidity":50}}""")
         val h1 = randomGenerator.uuid()
         devicesRepository.create(h1, aSmartherData()).shouldBeRight()
-        assignActuatorToArea.execute(livingRoom.uuid, h1).shouldBeRight()
+        actuatorsAssignmentsRepository.assign(livingRoom.uuid, h1).shouldBeRight()
         val h2 = randomGenerator.uuid()
         devicesRepository.create(h2, aSmartherData()).shouldBeRight()
         netatmoClientAsserter.givenHomeStatusFetchResponse(aNetatmoHomeStatus())

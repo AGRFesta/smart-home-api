@@ -7,6 +7,9 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.mockk.mockk
+import io.mockk.verify
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.domain.failures.ActuatorNotAssigned
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
@@ -24,11 +27,40 @@ class UnassignActuatorFromAreaServiceTest {
     private val devicesRepository = FakeDevicesRepository()
     private val actuatorsAssignmentsRepository = FakeActuatorsAssignmentsRepository(areasRepository, devicesRepository)
 
+    private val heatingEvaluationRequester: HeatingEvaluationRequester = mockk(relaxUnitFun = true)
+
     private val sut = UnassignActuatorFromAreaService(
         areasRepository,
         devicesRepository,
-        actuatorsAssignmentsRepository
+        actuatorsAssignmentsRepository,
+        heatingEvaluationRequester
     )
+
+    @Test fun `execute() requests a heating evaluation after unassigning the actuator`() {
+        // Given
+        val area = anArea().also { areasRepository.givenArea(it) }
+        val device = anActuator().also { devicesRepository.givenDevice(it) }
+        actuatorsAssignmentsRepository.givenAssignment(area.uuid, device.uuid)
+
+        // When
+        sut.execute(areaId = area.uuid, deviceId = device.uuid)
+
+        // Then
+        verify(exactly = 1) { heatingEvaluationRequester.request() }
+    }
+
+    @Test fun `execute() requests no heating evaluation when the actuator is not assigned to the area`() {
+        // Given
+        val area = anArea().also { areasRepository.givenArea(it) }
+        val device = anActuator().also { devicesRepository.givenDevice(it) }
+
+        // When
+        val result = sut.execute(areaId = area.uuid, deviceId = device.uuid)
+
+        // Then
+        result.shouldBeLeft().shouldBe(ActuatorNotAssigned)
+        verify(exactly = 0) { heatingEvaluationRequester.request() }
+    }
 
     @Test fun `execute() returns Right(Unit) on success`() {
         val area = anArea().also { areasRepository.givenArea(it) }
