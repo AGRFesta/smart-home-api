@@ -8,6 +8,7 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
 import io.mockk.verify
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
@@ -27,11 +28,13 @@ class ReplaceHeatingScheduleServiceTest {
     private val areasRepository = FakeAreasRepository()
     private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(areasRepository)
     private val homeStateRefreshPublisher: HomeStateRefreshPublisher = mockk(relaxUnitFun = true)
+    private val heatingEvaluationRequester: HeatingEvaluationRequester = mockk(relaxUnitFun = true)
 
     private val sut = ReplaceHeatingScheduleService(
         areasRepository,
         temperatureSettingsRepository,
-        homeStateRefreshPublisher
+        homeStateRefreshPublisher,
+        heatingEvaluationRequester
     )
 
     @Test
@@ -143,6 +146,34 @@ class ReplaceHeatingScheduleServiceTest {
         sut.execute(areaId, aRandomTemperature(), emptyList())
 
         verify(exactly = 0) { homeStateRefreshPublisher.publish() }
+    }
+
+    @Test
+    fun `execute() requests a heating evaluation after a successful save`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        areasRepository.givenArea(anArea(uuid = areaId))
+
+        // When
+        sut.execute(areaId, aRandomTemperature(), emptyList())
+
+        // Then
+        verify(exactly = 1) { heatingEvaluationRequester.request() }
+    }
+
+    @Test
+    fun `execute() requests no heating evaluation when the save fails`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        temperatureSettingsRepository.givenWriteFails()
+
+        // When
+        val result = sut.execute(areaId, aRandomTemperature(), emptyList())
+
+        // Then
+        result.shouldBeLeft().shouldBe(HeatingScheduleRepositoryError)
+        verify(exactly = 0) { heatingEvaluationRequester.request() }
     }
 
     @Test

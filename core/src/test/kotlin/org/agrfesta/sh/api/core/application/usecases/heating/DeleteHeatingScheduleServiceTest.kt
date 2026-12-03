@@ -8,6 +8,7 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.mockk.mockk
 import io.mockk.verify
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
@@ -23,12 +24,43 @@ class DeleteHeatingScheduleServiceTest {
     private val areasRepository = FakeAreasRepository()
     private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(areasRepository)
     private val homeStateRefreshPublisher: HomeStateRefreshPublisher = mockk(relaxUnitFun = true)
+    private val heatingEvaluationRequester: HeatingEvaluationRequester = mockk(relaxUnitFun = true)
 
     private val sut = DeleteHeatingScheduleService(
         areasRepository,
         temperatureSettingsRepository,
-        homeStateRefreshPublisher
+        homeStateRefreshPublisher,
+        heatingEvaluationRequester
     )
+
+    @Test
+    fun `execute() requests a heating evaluation after a successful deletion`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        temperatureSettingsRepository.givenSetting(anAreaTemperatureSetting(areaId = areaId))
+
+        // When
+        sut.execute(areaId)
+
+        // Then
+        verify(exactly = 1) { heatingEvaluationRequester.request() }
+    }
+
+    @Test
+    fun `execute() requests no heating evaluation when the deletion fails`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        temperatureSettingsRepository.givenWriteFails()
+
+        // When
+        val result = sut.execute(areaId)
+
+        // Then
+        result.shouldBeLeft().shouldBe(HeatingScheduleRepositoryError)
+        verify(exactly = 0) { heatingEvaluationRequester.request() }
+    }
 
     @Test
     fun `execute() returns AreaNotFound when area does not exist`() {

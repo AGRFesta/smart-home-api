@@ -10,6 +10,7 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.FailureByException
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
 import org.agrfesta.sh.api.core.domain.devices.Provider
@@ -57,7 +58,8 @@ class HeatingDisableDuringEvaluationTest {
         propertyRepository,
         homeStateRefreshPublisher,
         registeredDeviceDrivers,
-        heatingActuationLock
+        heatingActuationLock,
+        mockk<HeatingEvaluationRequester>(relaxUnitFun = true)
     )
 
     init {

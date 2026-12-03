@@ -34,7 +34,11 @@ class FakeHeater(
         return Unit.right()
     }
 
+    /** Runs inside [off] before the command is recorded; a test blocks here to hold a command in flight. */
+    var beforeOff: () -> Unit = {}
+
     override fun off(): Either<ActuatorOperationFailure, Unit> {
+        beforeOff()
         commands.add(HeaterCommandSent.OFF)
         offException?.let { throw it }
         return offFailure?.left() ?: Unit.right()

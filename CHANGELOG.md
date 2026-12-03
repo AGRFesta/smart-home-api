@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `PUT /heating/strategy` to set the shared heating strategy; only `ECONOMY` or `COMFORT` is accepted, ignoring case and surrounding spaces. (#264)
 
 ### Changed
+- Evaluate heating right after a successful change that affects it, instead of up to 15 minutes later: enabling heating, the strategy, a heating schedule, a sensor or actuator assignment, or the deletion of an area. (#267)
 - Turn every registered heater off when `PUT /heating/enabled` disables heating, after any heating evaluation in progress; the response lists the heaters whose OFF failed in `failedHeaters`. (#263)
 
 ### Removed

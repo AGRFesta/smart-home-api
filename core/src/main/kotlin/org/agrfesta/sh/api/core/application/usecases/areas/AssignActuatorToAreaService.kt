@@ -8,6 +8,7 @@ import org.agrfesta.sh.api.core.application.ports.inbounds.areas.AssignActuatorT
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.ActuatorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.domain.devices.DeviceFeature
 import org.agrfesta.sh.api.core.domain.failures.ActuatorAssignmentFailure
 import org.agrfesta.sh.api.core.domain.failures.AreaFetchFailure
@@ -26,7 +27,8 @@ class AssignActuatorToAreaService(
     private val areasRepository: AreasRepository,
     private val devicesRepository: DevicesRepository,
     private val actuatorsAssignmentsRepository: ActuatorsAssignmentsRepository,
-    private val catalog: DeviceModelCatalog
+    private val catalog: DeviceModelCatalog,
+    private val heatingEvaluationRequester: HeatingEvaluationRequester
 ) : AssignActuatorToAreaUseCase {
 
     override fun execute(areaId: UUID, deviceId: UUID): Either<ActuatorAssignmentFailure, Unit> =
@@ -44,6 +46,7 @@ class AssignActuatorToAreaService(
                         }
                     }
             }
+            .onRight { heatingEvaluationRequester.request() }
 
     private fun AreaFetchFailure.toActuatorFailure(): ActuatorAssignmentFailure = when (this) {
         is AreaNotFound -> this

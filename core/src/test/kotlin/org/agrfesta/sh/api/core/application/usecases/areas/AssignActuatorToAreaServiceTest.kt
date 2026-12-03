@@ -7,7 +7,10 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
+import io.mockk.mockk
+import io.mockk.verify
 import org.agrfesta.sh.api.core.application.devices.DeviceModelCatalog
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.domain.devices.DeviceFeature.ACTUATOR
 import org.agrfesta.sh.api.core.domain.devices.DeviceFeature.SENSOR
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
@@ -38,12 +41,40 @@ class AssignActuatorToAreaServiceTest {
         )
     )
 
+    private val heatingEvaluationRequester: HeatingEvaluationRequester = mockk(relaxUnitFun = true)
+
     private val sut = AssignActuatorToAreaService(
         areasRepository,
         devicesRepository,
         actuatorsAssignmentsRepository,
-        catalog
+        catalog,
+        heatingEvaluationRequester
     )
+
+    @Test fun `execute() requests a heating evaluation after assigning the actuator`() {
+        // Given
+        val area = anArea().also { areasRepository.givenArea(it) }
+        val device = aDevice(model = actuatorModel).also { devicesRepository.givenDevice(it) }
+
+        // When
+        sut.execute(areaId = area.uuid, deviceId = device.uuid)
+
+        // Then
+        verify(exactly = 1) { heatingEvaluationRequester.request() }
+    }
+
+    @Test fun `execute() requests no heating evaluation when the device is not an actuator`() {
+        // Given
+        val area = anArea().also { areasRepository.givenArea(it) }
+        val device = aDevice(model = sensorModel).also { devicesRepository.givenDevice(it) }
+
+        // When
+        val result = sut.execute(areaId = area.uuid, deviceId = device.uuid)
+
+        // Then
+        result.shouldBeLeft().shouldBeInstanceOf<NotAnActuator>()
+        verify(exactly = 0) { heatingEvaluationRequester.request() }
+    }
 
     @Test fun `execute() returns Right(Unit) when the device model has the ACTUATOR role`() {
         val area = anArea().also { areasRepository.givenArea(it) }

@@ -5,6 +5,7 @@ import arrow.core.flatMap
 import arrow.core.left
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.ReplaceHeatingScheduleUseCase
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.areas.HeatingScheduleView
@@ -25,7 +26,8 @@ import java.util.UUID
 class ReplaceHeatingScheduleService(
     private val areasRepository: AreasRepository,
     private val temperatureSettingsRepository: TemperatureSettingsRepository,
-    private val homeStateRefreshPublisher: HomeStateRefreshPublisher
+    private val homeStateRefreshPublisher: HomeStateRefreshPublisher,
+    private val heatingEvaluationRequester: HeatingEvaluationRequester
 ) : ReplaceHeatingScheduleUseCase {
 
     override fun execute(
@@ -52,7 +54,10 @@ class ReplaceHeatingScheduleService(
                     intervals = intervals
                 )
             }
-            .onRight { homeStateRefreshPublisher.publish() }
+            .onRight {
+                homeStateRefreshPublisher.publish()
+                heatingEvaluationRequester.request()
+            }
     }
 
     private fun AreaFetchFailure.toCreationFailure(): TemperatureSettingCreationFailure = when (this) {

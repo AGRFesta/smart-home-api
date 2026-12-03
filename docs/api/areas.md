@@ -183,7 +183,8 @@ No response body.
 
 ## DELETE /areas/{id}
 
-Deletes an area by its unique identifier.
+Deletes an area by its unique identifier. A successful call requests a
+[heating evaluation](heating.md#evaluation-after-a-change).
 
 ### Authentication
 
@@ -222,7 +223,8 @@ No response body.
 
 ## PUT /areas/{areaId}/sensors/{deviceId}
 
-Assigns a device as a sensor to the given area.
+Assigns a device as a sensor to the given area. A successful call requests a
+[heating evaluation](heating.md#evaluation-after-a-change).
 
 ### Authentication
 
@@ -277,7 +279,8 @@ Sensor assigned successfully (or already assigned to the same area — idempoten
 
 ## PUT /areas/{areaId}/actuators/{deviceId}
 
-Assigns a device as an actuator to the given area.
+Assigns a device as an actuator to the given area. A successful call requests a
+[heating evaluation](heating.md#evaluation-after-a-change).
 
 ### Authentication
 
@@ -327,6 +330,7 @@ Actuator assigned successfully (or already assigned to the same area — idempot
 ## DELETE /areas/{areaId}/sensors/{deviceId}
 
 Unassigns a sensor from the given area (soft delete — sets `disconnectedOn` on the active assignment row).
+A successful call requests a [heating evaluation](heating.md#evaluation-after-a-change).
 
 ### Authentication
 
@@ -381,6 +385,7 @@ Sensor unassigned successfully. No response body.
 ## DELETE /areas/{areaId}/actuators/{deviceId}
 
 Unassigns an actuator from the given area (hard delete — removes the assignment row).
+A successful call requests a [heating evaluation](heating.md#evaluation-after-a-change).
 
 ### Authentication
 
@@ -497,7 +502,8 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 
 ## PUT /areas/{areaId}/heating-schedule
 
-Creates or entirely replaces the heating schedule for the given area.
+Creates or entirely replaces the heating schedule for the given area. A successful call requests a
+[heating evaluation](heating.md#evaluation-after-a-change).
 
 ### Authentication
 
@@ -594,7 +600,8 @@ the order they were submitted in.
 
 ## DELETE /areas/{areaId}/heating-schedule
 
-Deletes the heating schedule for the given area.
+Deletes the heating schedule for the given area. A successful call requests a
+[heating evaluation](heating.md#evaluation-after-a-change).
 
 ### Authentication
 

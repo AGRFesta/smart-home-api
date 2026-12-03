@@ -4,6 +4,7 @@ import arrow.core.Either
 import arrow.core.raise.either
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.SetHeatingEnabledUseCase
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Heater
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.PropertyRepository
 import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
@@ -18,7 +19,8 @@ class SetHeatingEnabledService(
     private val propertyRepository: PropertyRepository,
     private val homeStateRefreshPublisher: HomeStateRefreshPublisher,
     private val registeredDeviceDrivers: RegisteredDeviceDrivers,
-    private val heatingActuationLock: HeatingActuationLock
+    private val heatingActuationLock: HeatingActuationLock,
+    private val heatingEvaluationRequester: HeatingEvaluationRequester
 ) : SetHeatingEnabledUseCase {
 
     private val logger by LoggerDelegate()
@@ -30,6 +32,7 @@ class SetHeatingEnabledService(
                     .onRight { homeStateRefreshPublisher.publish() }
                     .bind()
                 val failedHeaters = if (enabled) {
+                    heatingEvaluationRequester.request()
                     emptySet()
                 } else {
                     turnOff(registeredDeviceDrivers.load().bind().values.filterIsInstance<Heater>())

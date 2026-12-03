@@ -6,6 +6,7 @@ import org.agrfesta.sh.api.core.application.ports.inbounds.areas.UnassignSensorF
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.SensorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.domain.failures.AreaFetchFailure
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
@@ -21,7 +22,8 @@ import java.util.UUID
 class UnassignSensorFromAreaService(
     private val areasRepository: AreasRepository,
     private val devicesRepository: DevicesRepository,
-    private val sensorsAssignmentsRepository: SensorsAssignmentsRepository
+    private val sensorsAssignmentsRepository: SensorsAssignmentsRepository,
+    private val heatingEvaluationRequester: HeatingEvaluationRequester
 ) : UnassignSensorFromAreaUseCase {
 
     override fun execute(areaId: UUID, deviceId: UUID): Either<SensorUnassignFailure, Unit> =
@@ -29,6 +31,7 @@ class UnassignSensorFromAreaService(
             .mapLeft { it.toSensorUnassignFailure() }
             .flatMap { _ -> devicesRepository.getDeviceById(deviceId).mapLeft { it.toSensorUnassignFailure() } }
             .flatMap { _ -> sensorsAssignmentsRepository.unassign(areaId, deviceId) }
+            .onRight { heatingEvaluationRequester.request() }
 
     private fun AreaFetchFailure.toSensorUnassignFailure(): SensorUnassignFailure = when (this) {
         is AreaNotFound -> this
