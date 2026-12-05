@@ -49,15 +49,7 @@ class TemperatureSettingsJdbcAdapter(
                     defaultTemperature = setting.defaultTemperature.value
                 )
             )
-            setting.temperatureSchedule.map {
-                TemperatureIntervalEntity(
-                    uuid = UUID.randomUUID(),
-                    areaUuid = setting.areaId,
-                    startTime = it.startTime,
-                    endTime = it.endTime,
-                    temperature = it.temperature.value
-                )
-            }.forEach { tempIntervalsRepo.save(it) }
+            saveIntervalsOf(setting)
             Unit.right()
         } catch (_: AreaNotFoundException) {
             AreaNotFound(setting.areaId).left()
@@ -78,15 +70,7 @@ class TemperatureSettingsJdbcAdapter(
                 defaultTemperature = setting.defaultTemperature.value
             )
         )
-        setting.temperatureSchedule.map {
-            TemperatureIntervalEntity(
-                uuid = UUID.randomUUID(),
-                areaUuid = setting.areaId,
-                startTime = it.startTime,
-                endTime = it.endTime,
-                temperature = it.temperature.value
-            )
-        }.forEach { tempIntervalsRepo.save(it) }
+        saveIntervalsOf(setting)
         Unit.right()
     } catch (_: AreaNotFoundException) {
         AreaNotFound(setting.areaId).left()
@@ -105,7 +89,8 @@ class TemperatureSettingsJdbcAdapter(
                     TemperatureInterval(
                         temperature = Temperature.of(it.temperature),
                         startTime = it.startTime,
-                        endTime = it.endTime
+                        endTime = it.endTime,
+                        days = it.days
                     )
                 }.toSet()
             )
@@ -120,6 +105,19 @@ class TemperatureSettingsJdbcAdapter(
     } catch (e: DataAccessException) {
         logger.error("Failed to delete temperature setting for area '$areaId'", e)
         HeatingScheduleRepositoryError.left()
+    }
+
+    private fun saveIntervalsOf(setting: AreaTemperatureSetting) {
+        setting.temperatureSchedule.map {
+            TemperatureIntervalEntity(
+                uuid = UUID.randomUUID(),
+                areaUuid = setting.areaId,
+                startTime = it.startTime,
+                endTime = it.endTime,
+                temperature = it.temperature.value,
+                days = it.days
+            )
+        }.forEach { tempIntervalsRepo.save(it) }
     }
 
     private fun areaTempSettingAlreadyExist(areaId: UUID): Boolean = try {

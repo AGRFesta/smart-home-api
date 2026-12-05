@@ -1,5 +1,6 @@
 package org.agrfesta.sh.api
 
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
@@ -9,14 +10,12 @@ import org.agrfesta.sh.api.controllers.HeatingScheduleResponse
 import org.agrfesta.sh.api.controllers.authenticated
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
-import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anArea
 import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.test.mothers.aDailyTime
 import org.agrfesta.test.mothers.aRandomTemperature
 import org.junit.jupiter.api.Test
-import java.time.LocalTime
 
 class AreaHeatingScheduleIntegrationTest(
     private val areasRepository: AreasRepository,
@@ -76,8 +75,6 @@ class AreaHeatingScheduleIntegrationTest(
         val area = anArea()
         areasRepository.save(area)
         val defaultTemperature = aRandomTemperature()
-        val intA = TemperatureInterval(aRandomTemperature(), LocalTime.of(8, 0), LocalTime.of(10, 0))
-        val intB = TemperatureInterval(aRandomTemperature(), LocalTime.of(12, 0), LocalTime.of(14, 0))
 
         val response = given()
             .contentType(ContentType.JSON)
@@ -87,8 +84,10 @@ class AreaHeatingScheduleIntegrationTest(
                 {
                     "defaultTemperature": ${defaultTemperature.value},
                     "intervals": [
-                        {"temperature": ${intA.temperature.value}, "startTime": "08:00", "endTime": "10:00"},
-                        {"temperature": ${intB.temperature.value}, "startTime": "12:00", "endTime": "14:00"}
+                        {"temperature": ${aRandomTemperature().value}, "startTime": "08:00", "endTime": "10:00",
+                         "days": ["MONDAY"]},
+                        {"temperature": ${aRandomTemperature().value}, "startTime": "12:00", "endTime": "14:00",
+                         "days": ["MONDAY"]}
                     ]
                 }
                 """.trimIndent()
@@ -106,6 +105,51 @@ class AreaHeatingScheduleIntegrationTest(
         val saved = temperatureSettingsRepository.findAreaSetting(area.uuid).getOrNull().shouldNotBeNull()
         saved.defaultTemperature shouldBe defaultTemperature
         saved.temperatureSchedule shouldHaveSize 2
+    }
+
+    @Test fun `replaceHeatingSchedule() stores the days that getHeatingSchedule() returns in canonical order`() {
+        // Given
+        val area = anArea()
+        areasRepository.save(area)
+
+        // When
+        given()
+            .contentType(ContentType.JSON)
+            .authenticated()
+            .body(
+                """
+                {
+                    "defaultTemperature": 19.0,
+                    "intervals": [
+                        {"temperature": 21.0, "startTime": "07:00", "endTime": "09:00",
+                         "days": ["friday", "Monday", "MONDAY"]},
+                        {"temperature": 20.0, "startTime": "06:00", "endTime": "07:00", "days": ["SUNDAY"]},
+                        {"temperature": 18.0, "startTime": "22:00", "endTime": "23:00", "days": ["MONDAY"]}
+                    ]
+                }
+                """.trimIndent()
+            )
+            .`when`()
+            .put("/areas/${area.uuid}/heating-schedule")
+            .then()
+            .statusCode(200)
+        val response = given()
+            .authenticated()
+            .`when`()
+            .get("/areas/${area.uuid}/heating-schedule")
+            .then()
+            .statusCode(200)
+            .extract()
+            .`as`(HeatingScheduleResponse::class.java)
+
+        // Then
+        withClue("intervals should be sorted by first day then start time, each with its days in week order") {
+            response.intervals.map { it.startTime to it.days } shouldBe listOf(
+                "07:00" to listOf("MONDAY", "FRIDAY"),
+                "22:00" to listOf("MONDAY"),
+                "06:00" to listOf("SUNDAY")
+            )
+        }
     }
 
     @Test fun `replaceHeatingSchedule() replaces existing schedule`() {

@@ -18,6 +18,9 @@ import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.test.mothers.aRandomTemperature
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.junit.jupiter.api.Test
+import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.SATURDAY
+import java.time.DayOfWeek.SUNDAY
 import java.util.UUID
 
 /**
@@ -69,6 +72,21 @@ abstract class TemperatureSettingsRepositoryContract {
         withClue("the stored schedule should hold every interval created") {
             sut.findAreaSetting(areaId).shouldBeRight().shouldNotBeNull()
                 .temperatureSchedule shouldContainExactlyInAnyOrder intervals
+        }
+    }
+
+    @Test
+    fun `createSetting() Stores the days of each interval`() {
+        val areaId = storedArea()
+        val weekend = aTemperatureInterval(days = setOf(SATURDAY, SUNDAY))
+        val monday = aTemperatureInterval(days = setOf(MONDAY))
+        val setting = anAreaTemperatureSetting(areaId = areaId, temperatureSchedule = setOf(weekend, monday))
+
+        sut.createSetting(setting).shouldBeRight()
+
+        withClue("each stored interval should keep the days it was created with") {
+            sut.findAreaSetting(areaId).shouldBeRight().shouldNotBeNull()
+                .temperatureSchedule shouldContainExactlyInAnyOrder setOf(weekend, monday)
         }
     }
 

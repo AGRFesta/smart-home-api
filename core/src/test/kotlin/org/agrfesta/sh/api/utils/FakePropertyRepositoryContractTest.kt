@@ -2,7 +2,7 @@ package org.agrfesta.sh.api.utils
 
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
 import java.time.Instant
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 class FakePropertyRepositoryContractTest : PropertyRepositoryContract() {
@@ -21,6 +21,6 @@ class FakePropertyRepositoryContractTest : PropertyRepositoryContract() {
         var current: Instant = Instant.now()
 
         override fun now(): Instant = current
-        override fun currentLocalTime(): LocalTime = LocalTime.ofInstant(current, ZoneId.systemDefault())
+        override fun currentLocalDateTime(): LocalDateTime = LocalDateTime.ofInstant(current, ZoneId.systemDefault())
     }
 }

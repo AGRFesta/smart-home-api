@@ -24,7 +24,7 @@ import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.agrfesta.sh.api.utils.FakePropertyRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.junit.jupiter.api.Test
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.concurrent.thread
@@ -63,7 +63,7 @@ class HeatingDisableDuringEvaluationTest {
     )
 
     init {
-        every { timeProvider.currentLocalTime() } returns LocalTime.NOON
+        every { timeProvider.currentLocalDateTime() } returns LocalDateTime.of(2026, 12, 7, 12, 0)
         every { strategySelector.select() } returns decide
     }
 

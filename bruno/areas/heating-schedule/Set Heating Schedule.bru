@@ -20,12 +20,19 @@ auth:bearer {
 
 body:json {
   {
-    "defaultTemperature": 21.5,
+    "defaultTemperature": 19.0,
     "intervals": [
       {
-        "temperature": 18.0,
-        "startTime": "23:00",
-        "endTime": "06:30"
+        "temperature": 21.0,
+        "startTime": "07:00",
+        "endTime": "09:00",
+        "days": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
+      },
+      {
+        "temperature": 21.0,
+        "startTime": "08:30",
+        "endTime": "11:00",
+        "days": ["SATURDAY", "SUNDAY"]
       }
     ]
   }

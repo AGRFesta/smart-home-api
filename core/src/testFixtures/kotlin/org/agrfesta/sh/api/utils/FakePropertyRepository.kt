@@ -12,7 +12,7 @@ import org.agrfesta.sh.api.core.domain.failures.GetPropertyFailure
 import org.agrfesta.sh.api.core.domain.failures.PropertyNotFound
 import org.agrfesta.sh.api.core.domain.failures.PropertyRepositoryError
 import java.time.Instant
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.time.temporal.ChronoUnit
 
 /**
@@ -80,5 +80,5 @@ class FakePropertyRepository(
  */
 private object SystemTimeProvider : TimeProvider {
     override fun now(): Instant = Instant.now()
-    override fun currentLocalTime(): LocalTime = LocalTime.now()
+    override fun currentLocalDateTime(): LocalDateTime = LocalDateTime.now()
 }
