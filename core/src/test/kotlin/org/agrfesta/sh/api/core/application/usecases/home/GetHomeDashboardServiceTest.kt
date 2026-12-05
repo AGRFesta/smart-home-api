@@ -21,6 +21,7 @@ import org.agrfesta.sh.api.core.domain.alerts.AlertLifecycle
 import org.agrfesta.sh.api.core.domain.alerts.AlertStatus
 import org.agrfesta.sh.api.core.domain.alerts.AlertTarget
 import org.agrfesta.sh.api.core.domain.alerts.AlertType
+import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.commons.average
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
@@ -318,7 +319,6 @@ class GetHomeDashboardServiceTest {
     @Test fun `execute() area heating targetTemperature is null when no temperature setting exists for the area`() {
         val area = anAreaWithDevicesView()
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
 
         val result = sut.execute().shouldBeRight()
 
@@ -335,7 +335,6 @@ class GetHomeDashboardServiceTest {
         val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = emptySet())
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
         temperatureSettingsRepository.givenSetting(setting)
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
         every { timeProvider.currentLocalTime() } returns LocalTime.of(12, 0)
 
         val result = sut.execute().shouldBeRight()
@@ -358,7 +357,6 @@ class GetHomeDashboardServiceTest {
         val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(interval))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
         temperatureSettingsRepository.givenSetting(setting)
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
         every { timeProvider.currentLocalTime() } returns LocalTime.of(14, 0)
 
         val result = sut.execute().shouldBeRight()
@@ -374,7 +372,6 @@ class GetHomeDashboardServiceTest {
         val area = anAreaWithDevicesView()
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
         temperatureSettingsRepository.givenReadFails()
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
 
         val result = sut.execute().shouldBeRight()
 
@@ -385,36 +382,63 @@ class GetHomeDashboardServiceTest {
         }
     }
 
-    @Test fun `execute() area heating targetTemperature is null when heating is disabled`() {
-        val area = anAreaWithDevicesView()
-        val setting = anAreaTemperatureSetting(areaId = area.uuid)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        temperatureSettingsRepository.givenSetting(setting)
+    @Test fun `execute() area heating targetTemperature is the scheduled target when heating is enabled`() {
+        val scheduled = givenAnAreaWithAScheduledTargetAtTheCurrentTime()
+        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
+
+        val result = sut.execute().shouldBeRight()
+
+        withClue("targetTemperature should be the scheduled target when heating is enabled") {
+            result.areas.shouldNotBeEmpty().first()
+                .measurements.heating.shouldNotBeNull()
+                .targetTemperature shouldBe FieldSuccess(scheduled)
+        }
+    }
+
+    @Test fun `execute() area heating targetTemperature is the scheduled target when heating is disabled`() {
+        val scheduled = givenAnAreaWithAScheduledTargetAtTheCurrentTime()
         propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
 
         val result = sut.execute().shouldBeRight()
 
-        withClue("targetTemperature") {
+        withClue("targetTemperature should be the scheduled target even when heating is disabled") {
             result.areas.shouldNotBeEmpty().first()
                 .measurements.heating.shouldNotBeNull()
-                .targetTemperature shouldBe FieldSuccess(null)
+                .targetTemperature shouldBe FieldSuccess(scheduled)
         }
     }
 
-    @Test fun `execute() area heating targetTemperature is null when heating state cannot be determined`() {
-        val area = anAreaWithDevicesView()
-        val setting = anAreaTemperatureSetting(areaId = area.uuid)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        temperatureSettingsRepository.givenSetting(setting)
+    @Test
+    fun `execute() area heating targetTemperature is the scheduled target when the heating flag cannot be read`() {
+        val scheduled = givenAnAreaWithAScheduledTargetAtTheCurrentTime()
         propertyRepository.givenReadFails()
 
         val result = sut.execute().shouldBeRight()
 
-        withClue("targetTemperature") {
+        withClue("targetTemperature should be the scheduled target even when the heating flag cannot be read") {
             result.areas.shouldNotBeEmpty().first()
                 .measurements.heating.shouldNotBeNull()
-                .targetTemperature shouldBe FieldSuccess(null)
+                .targetTemperature shouldBe FieldSuccess(scheduled)
         }
+    }
+
+    /**
+     * One area whose schedule sets 21.0 from 17:00 to 22:00, read at 18:00.
+     * Returns the scheduled target.
+     */
+    private fun givenAnAreaWithAScheduledTargetAtTheCurrentTime(): Temperature {
+        val area = anAreaWithDevicesView()
+        val scheduled = Temperature.of("21.0")
+        val interval = aTemperatureInterval(
+            temperature = scheduled,
+            startTime = LocalTime.of(17, 0),
+            endTime = LocalTime.of(22, 0)
+        )
+        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(interval))
+        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
+        temperatureSettingsRepository.givenSetting(setting)
+        every { timeProvider.currentLocalTime() } returns LocalTime.of(18, 0)
+        return scheduled
     }
 
     // humidity — relative /////////////////////////////////////////////////////////////////////////////////////////////

@@ -47,7 +47,7 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 | `areas[].name` | `string` | Area display name |
 | `areas[].measurements.heating` | `HeatingMeasurements \| null` | `null` if no heating device assigned to the area |
 | `areas[].measurements.heating.currentTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places; `null` if no reading available |
-| `areas[].measurements.heating.targetTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places; `null` if no target configured |
+| `areas[].measurements.heating.targetTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places. The target that the area's temperature setting gives for the current time, whatever the value of `heating.enabled`: the temperature of the schedule interval that contains the current time, otherwise the area's default temperature. `null` if the area has no temperature setting |
 | `areas[].measurements.humidity` | `HumidityMeasurements \| null` | `null` if no humidity device assigned to the area |
 | `areas[].measurements.humidity.relative` | `FieldResult<number \| null>` | Relative humidity %; `null` if no reading available |
 | `areas[].activeAlerts` | `FieldResult<AlertType[]>` | Types of the `OPEN` alerts targeting the area's devices (e.g. `BATTERY_LOW`); empty array when none. A minimal projection of the [alert store](alerts.md) — for the full detail follow `GET /alerts` |

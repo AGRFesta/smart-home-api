@@ -67,11 +67,7 @@ class GetHomeDashboardService(
                             measurements = MeasurementsView(
                                 heating = HeatingView(
                                     currentTemperature = resolveCurrentTemperature(readings),
-                                    targetTemperature = if (heatingActive == FieldSuccess(true)) {
-                                        resolveTargetTemperature(area.uuid, currentTime)
-                                    } else {
-                                        FieldSuccess(null)
-                                    }
+                                    targetTemperature = resolveTargetTemperature(area.uuid, currentTime)
                                 ),
                                 humidity = HumidityView(
                                     relative = resolveRelativeHumidity(readings)
@@ -139,11 +135,6 @@ class GetHomeDashboardService(
         temperatureSettingsRepository.findAreaSetting(areaId)
             .fold(
                 { FieldFailure("Unable to retrieve area target temperature") },
-                { setting ->
-                    FieldSuccess(
-                        setting?.temperatureSchedule?.firstNotNullOfOrNull { it.temperatureAt(currentTime) }
-                            ?: setting?.defaultTemperature
-                    )
-                }
+                { setting -> FieldSuccess(setting?.targetTemperatureAt(currentTime)) }
             )
 }
