@@ -30,7 +30,7 @@ import org.agrfesta.sh.api.core.domain.heating.HeatingDecider
 import org.agrfesta.sh.api.core.domain.heating.HeatingEvaluationReport
 import org.agrfesta.sh.api.utils.LoggerDelegate
 import org.springframework.stereotype.Service
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.util.UUID
 
 @Suppress("LongParameterList")
@@ -71,7 +71,7 @@ class EvaluateHeatingStateService(
         val devicesRegistry = registeredDeviceDrivers.load().bind()
         val areaDtos = areasWithDevicesRepository.getAllAreasWithDevices().mapLeft { AreasUnavailable }.bind()
         val decide = strategySelector.select()
-        val currentTime = timeProvider.currentLocalTime()
+        val currentTime = timeProvider.currentLocalDateTime()
         val areasByHeater = areaDtos.mapNotNull { it.resolveHeatable(devicesRegistry) }
             .flatMap { area -> area.heaters.map { heater -> heater to area } }
             .groupBy({ it.first }, { it.second })
@@ -93,7 +93,7 @@ class EvaluateHeatingStateService(
     private fun Heater.commandByDecision(
         areas: Collection<ResolvedHeatableArea>,
         decide: HeatingDecider,
-        currentTime: LocalTime
+        currentTime: LocalDateTime
     ): HeaterActionOutcome {
         val heaterStatus = callHeater(logger) { getActuatorStatus() }.fold(
             ifLeft = {
@@ -176,11 +176,11 @@ class EvaluateHeatingStateService(
             FailureByException(e).left()
         }
 
-    private fun targetTemperatureOf(areaId: UUID, currentTime: LocalTime): Temperature? =
+    private fun targetTemperatureOf(areaId: UUID, currentTime: LocalDateTime): Temperature? =
         temperatureSettingsRepository.findAreaSetting(areaId)
             .onLeft { logger.error("Failed to retrieve temperature settings for area '$areaId': $it") }
             .getOrNull()
-            ?.targetTemperatureAt(currentTime)
+            ?.targetTemperatureAt(currentTime.dayOfWeek, currentTime.toLocalTime())
 
     private fun isEnabled(): Either<EvaluateHeatingStateFailure, Boolean> =
         propertyRepository.findEntry(HEATING_ENABLED_KEY)

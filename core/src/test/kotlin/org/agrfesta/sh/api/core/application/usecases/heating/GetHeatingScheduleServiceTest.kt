@@ -6,14 +6,17 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
-import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
+import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anArea
 import org.agrfesta.sh.api.utils.FakeAreasRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aRandomTemperature
 import org.junit.jupiter.api.Test
+import java.time.DayOfWeek.FRIDAY
+import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.SUNDAY
 import java.time.LocalTime
 import java.util.*
 
@@ -59,8 +62,8 @@ class GetHeatingScheduleServiceTest {
     fun `execute() returns HeatingScheduleView with correct data when schedule exists`() {
         val areaId = UUID.randomUUID()
         val defaultTemperature = aRandomTemperature()
-        val interval1 = TemperatureInterval(aRandomTemperature(), LocalTime.of(8, 0), LocalTime.of(10, 0))
-        val interval2 = TemperatureInterval(aRandomTemperature(), LocalTime.of(12, 0), LocalTime.of(14, 0))
+        val interval1 = aTemperatureInterval(startTime = LocalTime.of(8, 0), endTime = LocalTime.of(10, 0))
+        val interval2 = aTemperatureInterval(startTime = LocalTime.of(12, 0), endTime = LocalTime.of(14, 0))
         areasRepository.givenArea(anArea(uuid = areaId))
         temperatureSettingsRepository.givenSetting(
             AreaTemperatureSetting(
@@ -87,18 +90,49 @@ class GetHeatingScheduleServiceTest {
     }
 
     @Test
-    fun `execute() returns intervals sorted by startTime ascending regardless of repository order`() {
+    fun `execute() returns the days of each interval in week order`() {
         // Given
         val areaId = UUID.randomUUID()
-        val noon = TemperatureInterval(aRandomTemperature(), LocalTime.of(12, 0), LocalTime.of(14, 0))
-        val morning = TemperatureInterval(aRandomTemperature(), LocalTime.of(8, 0), LocalTime.of(10, 0))
-        val evening = TemperatureInterval(aRandomTemperature(), LocalTime.of(18, 0), LocalTime.of(20, 0))
+        val interval = aTemperatureInterval(days = linkedSetOf(FRIDAY, MONDAY))
+        areasRepository.givenArea(anArea(uuid = areaId))
+        temperatureSettingsRepository.givenSetting(
+            AreaTemperatureSetting(areaId, aRandomTemperature(), setOf(interval))
+        )
+
+        // When
+        val result = sut.execute(areaId).shouldBeRight()!!
+
+        // Then
+        withClue("the interval should carry its days, monday first") {
+            result.intervals.single().days shouldBe listOf(MONDAY, FRIDAY)
+        }
+    }
+
+    @Test
+    fun `execute() returns intervals sorted by first day then by startTime regardless of repository order`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        val sundayMorning = aTemperatureInterval(
+            startTime = LocalTime.of(6, 0),
+            endTime = LocalTime.of(7, 0),
+            days = setOf(SUNDAY)
+        )
+        val mondayEvening = aTemperatureInterval(
+            startTime = LocalTime.of(22, 0),
+            endTime = LocalTime.of(23, 0),
+            days = setOf(MONDAY)
+        )
+        val mondayAndFridayMorning = aTemperatureInterval(
+            startTime = LocalTime.of(7, 0),
+            endTime = LocalTime.of(9, 0),
+            days = setOf(MONDAY, FRIDAY)
+        )
         areasRepository.givenArea(anArea(uuid = areaId))
         temperatureSettingsRepository.givenSetting(
             AreaTemperatureSetting(
                 areaId = areaId,
                 defaultTemperature = aRandomTemperature(),
-                temperatureSchedule = linkedSetOf(noon, morning, evening)
+                temperatureSchedule = linkedSetOf(sundayMorning, mondayEvening, mondayAndFridayMorning)
             )
         )
 
@@ -106,9 +140,9 @@ class GetHeatingScheduleServiceTest {
         val result = sut.execute(areaId).shouldBeRight()!!
 
         // Then
-        withClue("intervals should be sorted by startTime ascending") {
+        withClue("intervals should be sorted by their first day, then by startTime") {
             result.intervals.map { it.startTime } shouldBe listOf(
-                morning.startTime, noon.startTime, evening.startTime
+                mondayAndFridayMorning.startTime, mondayEvening.startTime, sundayMorning.startTime
             )
         }
     }

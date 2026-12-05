@@ -53,7 +53,7 @@ import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.util.UUID
 
 class EvaluateHeatingStateServiceTest {
@@ -72,7 +72,7 @@ class EvaluateHeatingStateServiceTest {
     private val sut = anEvaluation()
 
     init {
-        every { timeProvider.currentLocalTime() } returns LocalTime.now()
+        every { timeProvider.currentLocalDateTime() } returns LocalDateTime.now()
         propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns emptyList<AreaWithDevicesView>().right()
         every { strategySelector.select() } returns decide
