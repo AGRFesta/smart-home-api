@@ -15,7 +15,8 @@ data class HeatingScheduleResponse(
 data class IntervalResponse(
     val temperature: BigDecimal,
     val startTime: String,
-    val endTime: String
+    val endTime: String,
+    val days: List<String>
 )
 
 fun HeatingScheduleView.toResponse() = HeatingScheduleResponse(
@@ -24,7 +25,8 @@ fun HeatingScheduleView.toResponse() = HeatingScheduleResponse(
         IntervalResponse(
             temperature = it.temperature.value,
             startTime = it.startTime.format(timeFormatter),
-            endTime = it.endTime.format(timeFormatter)
+            endTime = it.endTime.format(timeFormatter),
+            days = it.days.map { day -> day.name }
         )
     }
 )

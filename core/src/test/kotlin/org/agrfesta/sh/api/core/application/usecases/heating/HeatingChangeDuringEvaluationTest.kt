@@ -27,7 +27,7 @@ import org.agrfesta.sh.api.utils.FakePropertyRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit.SECONDS
@@ -47,7 +47,7 @@ class HeatingChangeDuringEvaluationTest {
         every { select() } returns ::decideComfort
     }
     private val timeProvider: TimeProvider = mockk {
-        every { currentLocalTime() } returns LocalTime.NOON
+        every { currentLocalDateTime() } returns LocalDateTime.of(2026, 12, 7, 12, 0)
     }
     private val homeStateRefreshPublisher: HomeStateRefreshPublisher = mockk(relaxUnitFun = true)
 
