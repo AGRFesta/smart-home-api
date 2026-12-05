@@ -1,5 +1,6 @@
 package org.agrfesta.sh.api.domain
 
+import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.*
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
@@ -12,7 +13,8 @@ fun aTemperatureInterval(
     temperature: Temperature = aRandomTemperature(),
     startTime: LocalTime = aDailyTime(),
     endTime: LocalTime = aDailyTime(),
-) = TemperatureInterval(temperature, startTime, endTime)
+    days: Set<DayOfWeek> = DayOfWeek.entries.toSet()
+) = TemperatureInterval(temperature, startTime, endTime, days)
 
 fun anAreaTemperatureSetting(
     areaId: UUID = UUID.randomUUID(),

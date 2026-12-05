@@ -41,7 +41,14 @@ import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aRandomTemperature
 import org.agrfesta.test.mothers.aRandomThermoHygroData
 import org.junit.jupiter.api.Test
+import java.time.DayOfWeek.FRIDAY
+import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.THURSDAY
+import java.time.DayOfWeek.TUESDAY
+import java.time.DayOfWeek.WEDNESDAY
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import java.util.UUID
 
@@ -56,6 +63,9 @@ class GetHomeDashboardServiceTest {
     private val timeProvider: TimeProvider = mockk()
     private val alertsRepository = FakeAlertsRepository()
 
+    /** The date of the current moment, where the day of the week is not the subject: the intervals hold every day. */
+    private val aDay = LocalDate.of(2026, 12, 7)
+
     private val sut = GetHomeDashboardService(
         propertyRepository,
         areasWithDevicesRepository,
@@ -67,7 +77,7 @@ class GetHomeDashboardServiceTest {
 
     init {
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns emptyList<Nothing>().right()
-        every { timeProvider.currentLocalTime() } returns LocalTime.NOON
+        every { timeProvider.currentLocalDateTime() } returns LocalTime.NOON.atDate(aDay)
     }
 
     // heatingActive ///////////////////////////////////////////////////////////////////////////////////////////////////
@@ -335,7 +345,7 @@ class GetHomeDashboardServiceTest {
         val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = emptySet())
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
         temperatureSettingsRepository.givenSetting(setting)
-        every { timeProvider.currentLocalTime() } returns LocalTime.of(12, 0)
+        every { timeProvider.currentLocalDateTime() } returns LocalTime.of(12, 0).atDate(aDay)
 
         val result = sut.execute().shouldBeRight()
 
@@ -357,7 +367,7 @@ class GetHomeDashboardServiceTest {
         val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(interval))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
         temperatureSettingsRepository.givenSetting(setting)
-        every { timeProvider.currentLocalTime() } returns LocalTime.of(14, 0)
+        every { timeProvider.currentLocalDateTime() } returns LocalTime.of(14, 0).atDate(aDay)
 
         val result = sut.execute().shouldBeRight()
 
@@ -365,6 +375,37 @@ class GetHomeDashboardServiceTest {
             result.areas.shouldNotBeEmpty().first()
                 .measurements.heating.shouldNotBeNull()
                 .targetTemperature shouldBe FieldSuccess(intervalTemp)
+        }
+    }
+
+    @Test
+    fun `execute() area heating targetTemperature is the default temperature on a day the interval does not declare`() {
+        // Given
+        val area = anAreaWithDevicesView()
+        val workingDaysInterval = aTemperatureInterval(
+            temperature = Temperature.of("21.0"),
+            startTime = LocalTime.of(7, 0),
+            endTime = LocalTime.of(9, 0),
+            days = setOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY)
+        )
+        val setting = anAreaTemperatureSetting(
+            areaId = area.uuid,
+            defaultTemperature = Temperature.of("19.0"),
+            temperatureSchedule = setOf(workingDaysInterval)
+        )
+        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
+        temperatureSettingsRepository.givenSetting(setting)
+        val saturdayAtEight = LocalDateTime.of(2026, 12, 5, 8, 0)
+        every { timeProvider.currentLocalDateTime() } returns saturdayAtEight
+
+        // When
+        val result = sut.execute().shouldBeRight()
+
+        // Then
+        withClue("targetTemperature on saturday 08:00 should be the default, the interval holds monday to friday") {
+            result.areas.shouldNotBeEmpty().first()
+                .measurements.heating.shouldNotBeNull()
+                .targetTemperature shouldBe FieldSuccess(setting.defaultTemperature)
         }
     }
 
@@ -437,7 +478,7 @@ class GetHomeDashboardServiceTest {
         val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(interval))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
         temperatureSettingsRepository.givenSetting(setting)
-        every { timeProvider.currentLocalTime() } returns LocalTime.of(18, 0)
+        every { timeProvider.currentLocalDateTime() } returns LocalTime.of(18, 0).atDate(aDay)
         return scheduled
     }
 

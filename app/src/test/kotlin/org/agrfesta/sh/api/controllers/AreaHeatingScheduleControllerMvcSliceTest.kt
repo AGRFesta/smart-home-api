@@ -4,14 +4,18 @@ import arrow.core.left
 import arrow.core.right
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.ninjasquad.springmockk.MockkBean
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.mockk.every
+import io.mockk.slot
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.DeleteHeatingScheduleUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.GetHeatingScheduleUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.ReplaceHeatingScheduleUseCase
 import org.agrfesta.sh.api.core.application.readmodels.areas.HeatingScheduleView
 import org.agrfesta.sh.api.core.application.readmodels.areas.IntervalView
+import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval.Companion.INTERVAL_TIME_FORMAT
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
@@ -31,6 +35,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delet
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import java.time.DayOfWeek.FRIDAY
+import java.time.DayOfWeek.MONDAY
 import java.util.*
 
 @WebMvcTest(AreaHeatingScheduleController::class)
@@ -57,7 +63,8 @@ class AreaHeatingScheduleControllerMvcSliceTest(
         val returnedInterval = IntervalView(
             temperature = aRandomTemperature(),
             startTime = aDailyTime(hour = 8),
-            endTime = aDailyTime(hour = 22)
+            endTime = aDailyTime(hour = 22),
+            days = listOf(MONDAY, FRIDAY)
         )
         val returnedSchedule = HeatingScheduleView(
             defaultTemperature = aRandomTemperature(),
@@ -79,6 +86,32 @@ class AreaHeatingScheduleControllerMvcSliceTest(
         response.intervals[0].temperature shouldBe returnedInterval.temperature.value
         response.intervals[0].startTime shouldBe returnedInterval.startTime.format(formatter)
         response.intervals[0].endTime shouldBe returnedInterval.endTime.format(formatter)
+    }
+
+    @Test fun `getHeatingSchedule() returns the days of each interval by name`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        val returnedInterval = IntervalView(
+            temperature = aRandomTemperature(),
+            startTime = aDailyTime(hour = 7),
+            endTime = aDailyTime(hour = 9),
+            days = listOf(MONDAY, FRIDAY)
+        )
+        every { getHeatingScheduleUseCase.execute(areaId) } returns
+            HeatingScheduleView(aRandomTemperature(), listOf(returnedInterval)).right()
+
+        // When
+        val responseBody: String = mockMvc.perform(
+            get("/areas/$areaId/heating-schedule").authenticated()
+        )
+            .andExpect(status().isOk)
+            .andReturn().response.contentAsString
+
+        // Then
+        val days = objectMapper.readTree(responseBody)["intervals"][0]["days"]
+        withClue("the interval should carry its days as names, in the order of the view") {
+            days?.map { it.asText() } shouldBe listOf("MONDAY", "FRIDAY")
+        }
     }
 
     @Test fun `getHeatingSchedule() returns 200 with empty default structure when area has no schedule`() {
@@ -154,6 +187,95 @@ class AreaHeatingScheduleControllerMvcSliceTest(
         problem.title shouldBe "Overlapping Intervals"
     }
 
+    @Test fun `replaceHeatingSchedule() returns 400 when an interval declares a day that does not exist`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        val temp = aRandomTemperature().value
+        every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns
+            HeatingScheduleView(aRandomTemperature(), emptyList()).right()
+
+        // When
+        val responseBody: String = mockMvc.perform(
+            put("/areas/$areaId/heating-schedule")
+                .contentType("application/json")
+                .authenticated()
+                .content(
+                    """
+                    {"defaultTemperature": $temp, "intervals": [
+                        {"temperature": $temp, "startTime": "07:00", "endTime": "09:00",
+                         "days": ["MONDAY", "FUNDAY"]}
+                    ]}
+                    """.trimIndent()
+                )
+        )
+            .andExpect(status().isBadRequest)
+            .andReturn().response.contentAsString
+
+        // Then
+        val response: MessageResponse = objectMapper.readValue(responseBody, MessageResponse::class.java)
+        withClue("the message should name the day that does not exist") {
+            response.message shouldContain "FUNDAY"
+        }
+    }
+
+    @Test fun `replaceHeatingSchedule() returns 400 when an interval does not declare its days`() {
+        // Given
+        val temp = aRandomTemperature().value
+        val interval = """{"temperature": $temp, "startTime": "07:00", "endTime": "09:00"}"""
+
+        // When
+        val response = replaceExpectingBadRequest(interval)
+
+        // Then
+        withClue("the message should say that an interval declares at least one day") {
+            response.message shouldContain "at least one day"
+        }
+    }
+
+    @Test fun `replaceHeatingSchedule() returns 400 when an interval declares no day`() {
+        // Given
+        val temp = aRandomTemperature().value
+        val interval = """{"temperature": $temp, "startTime": "07:00", "endTime": "09:00", "days": []}"""
+
+        // When
+        val response = replaceExpectingBadRequest(interval)
+
+        // Then
+        withClue("the message should say that an interval declares at least one day") {
+            response.message shouldContain "at least one day"
+        }
+    }
+
+    @Test fun `replaceHeatingSchedule() passes the days to the use case whatever their case and repetitions`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        val temp = aRandomTemperature().value
+        val intervals = slot<Collection<TemperatureInterval>>()
+        every { replaceHeatingScheduleUseCase.execute(any(), any(), capture(intervals)) } returns
+            HeatingScheduleView(aRandomTemperature(), emptyList()).right()
+
+        // When
+        mockMvc.perform(
+            put("/areas/$areaId/heating-schedule")
+                .contentType("application/json")
+                .authenticated()
+                .content(
+                    """
+                    {"defaultTemperature": $temp, "intervals": [
+                        {"temperature": $temp, "startTime": "07:00", "endTime": "09:00",
+                         "days": ["friday", "Monday", "MONDAY"]}
+                    ]}
+                    """.trimIndent()
+                )
+        )
+            .andExpect(status().isOk)
+
+        // Then
+        withClue("the use case should receive monday and friday, once each") {
+            intervals.captured.single().days shouldBe setOf(MONDAY, FRIDAY)
+        }
+    }
+
     @Test fun `replaceHeatingSchedule() returns 404 when area is not found`() {
         val areaId = UUID.randomUUID()
         val temp = aRandomTemperature().value
@@ -197,7 +319,8 @@ class AreaHeatingScheduleControllerMvcSliceTest(
         val returnedInterval = IntervalView(
             temperature = aRandomTemperature(),
             startTime = aDailyTime(hour = 8),
-            endTime = aDailyTime(hour = 22)
+            endTime = aDailyTime(hour = 22),
+            days = listOf(MONDAY, FRIDAY)
         )
         val returnedSchedule = HeatingScheduleView(
             defaultTemperature = aRandomTemperature(),
@@ -214,7 +337,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
                     {
                         "defaultTemperature": $temp,
                         "intervals": [
-                            {"temperature": $temp, "startTime": "08:00", "endTime": "22:00"}
+                            {"temperature": $temp, "startTime": "08:00", "endTime": "22:00", "days": ["MONDAY"]}
                             ]}
                     """.trimIndent()
                 )
@@ -278,4 +401,19 @@ class AreaHeatingScheduleControllerMvcSliceTest(
     }
 
     // //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
+
+    /** Sends a PUT whose only interval is [interval], expects 400 and returns its body. */
+    private fun replaceExpectingBadRequest(interval: String): MessageResponse {
+        every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns
+            HeatingScheduleView(aRandomTemperature(), emptyList()).right()
+        val responseBody = mockMvc.perform(
+            put("/areas/${UUID.randomUUID()}/heating-schedule")
+                .contentType("application/json")
+                .authenticated()
+                .content("""{"defaultTemperature": ${aRandomTemperature().value}, "intervals": [$interval]}""")
+        )
+            .andExpect(status().isBadRequest)
+            .andReturn().response.contentAsString
+        return objectMapper.readValue(responseBody, MessageResponse::class.java)
+    }
 }

@@ -1,27 +1,43 @@
 package org.agrfesta.sh.api.core.domain.areas
 
 import org.agrfesta.sh.api.core.domain.commons.Temperature
+import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoField
 import java.util.*
 
+private const val MINUTES_IN_A_DAY = 24 * 60
+private const val MINUTES_IN_A_WEEK = 7 * MINUTES_IN_A_DAY
+
+/**
+ * Tells whether two of these intervals are active at the same moment of the week.
+ */
 fun Collection<TemperatureInterval>.hasOverlap(): Boolean {
-    val sortedIntervals = flatMap { interval ->
-        if (interval.endTime < interval.startTime && interval.endTime != LocalTime.MIN) {
-            listOf(
-                TemperatureInterval(interval.temperature, interval.startTime, LocalTime.MAX),
-                TemperatureInterval(interval.temperature, LocalTime.MIN, interval.endTime)
-            )
+    val segments = flatMap { it.weekSegments() }.sortedBy { it.start }
+    return segments.zipWithNext().any { (previous, next) -> next.start < previous.end }
+}
+
+/** A span of minutes of the week, counted from Monday 00:00: [start] included, [end] excluded. */
+private data class WeekSegment(val start: Int, val end: Int)
+
+/**
+ * The spans of the week during which this interval is active: one per day, split in two when the
+ * Sunday span continues into Monday.
+ */
+private fun TemperatureInterval.weekSegments(): List<WeekSegment> {
+    val startMinute = startTime.get(ChronoField.MINUTE_OF_DAY)
+    val endMinute = endTime.get(ChronoField.MINUTE_OF_DAY)
+    val duration = if (endTime < startTime) MINUTES_IN_A_DAY - startMinute + endMinute else endMinute - startMinute
+    return days.flatMap { day ->
+        val start = day.ordinal * MINUTES_IN_A_DAY + startMinute
+        val end = start + duration
+        if (end > MINUTES_IN_A_WEEK) {
+            listOf(WeekSegment(start, MINUTES_IN_A_WEEK), WeekSegment(0, end - MINUTES_IN_A_WEEK))
         } else {
-            listOf(interval)
-        }
-    }.sortedBy { it.startTime }
-    for (i in 1 until sortedIntervals.size) {
-        if (sortedIntervals[i].startTime < sortedIntervals[i - 1].endTime) {
-            return true
+            listOf(WeekSegment(start, end))
         }
     }
-    return false
 }
 
 /**
@@ -36,8 +52,9 @@ data class AreaTemperatureSetting(
     val defaultTemperature: Temperature,
     val temperatureSchedule: Set<TemperatureInterval>
 ) {
-    fun targetTemperatureAt(time: LocalTime): Temperature =
-        temperatureSchedule.firstNotNullOfOrNull { it.temperatureAt(time) }
+    /** The temperature of the interval active at [time] of [day], or [defaultTemperature] when none is. */
+    fun targetTemperatureAt(day: DayOfWeek, time: LocalTime): Temperature =
+        temperatureSchedule.firstNotNullOfOrNull { it.temperatureAt(day, time) }
             ?: defaultTemperature
 }
 
@@ -46,35 +63,36 @@ data class AreaTemperatureSetting(
  *
  * @property temperature The target temperature for this interval.
  * @property startTime The start time of the interval (inclusive).
- * @property endTime The end time of the interval (exclusive, unless it crosses midnight).
+ * @property endTime The end time of the interval (exclusive); when it precedes [startTime] the interval
+ *   continues into the next morning.
+ * @property days The days of the week on which the interval starts; at least one
+ *   (see `docs/domain/HEATING_SCHEDULE.md`).
  */
 data class TemperatureInterval(
     val temperature: Temperature,
     val startTime: LocalTime,
-    val endTime: LocalTime
+    val endTime: LocalTime,
+    val days: Set<DayOfWeek>
 ) {
+    init {
+        require(days.isNotEmpty()) { "An interval must declare at least one day" }
+    }
+
     companion object {
         const val INTERVAL_TIME_FORMAT = "HH:mm"
         private val formatter = DateTimeFormatter.ofPattern(INTERVAL_TIME_FORMAT)
     }
 
     /**
-     * Checks if the given [localTime] falls within this interval and returns the [temperature] if it does.
-     *
-     * This method correctly handles intervals that span across midnight (e.g., 22:00 to 06:00).
-     *
-     * @param localTime The time to check against the interval.
-     * @return The [temperature] if [localTime] is within the interval, null otherwise.
+     * The [temperature] when this interval is active at [time] of [day], null otherwise. The interval
+     * belongs to the day it starts on: when [endTime] precedes [startTime] it continues into the next
+     * morning, and an [endTime] of 00:00 ends it at midnight.
      */
-    fun temperatureAt(localTime: LocalTime): Temperature? {
-        val inInterval = if (startTime <= endTime) {
-            // interval does not cross midnight, inclusive start exclusive end
-            localTime in startTime..<endTime
-        } else {
-            // interval crosses midnight (e.g. 22:00 - 06:00)
-            localTime !in endTime..<startTime
-        }
-        return if (inInterval) temperature else null
+    fun temperatureAt(day: DayOfWeek, time: LocalTime): Temperature? {
+        val crossesMidnight = endTime < startTime
+        val holdsOnItsDay = day in days && if (crossesMidnight) time >= startTime else time in startTime..<endTime
+        val spillsFromDayBefore = crossesMidnight && day.minus(1) in days && time < endTime
+        return if (holdsOnItsDay || spillsFromDayBefore) temperature else null
     }
 
     override fun toString() = "[${startTime.format(formatter)} <-> ${endTime.format(formatter)}]"

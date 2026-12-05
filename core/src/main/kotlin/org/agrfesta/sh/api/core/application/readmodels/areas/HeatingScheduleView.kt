@@ -2,6 +2,7 @@ package org.agrfesta.sh.api.core.application.readmodels.areas
 
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.commons.Temperature
+import java.time.DayOfWeek
 import java.time.LocalTime
 
 data class HeatingScheduleView(
@@ -10,8 +11,9 @@ data class HeatingScheduleView(
 ) {
     companion object {
         /**
-         * Builds the view from domain intervals, sorting them by [TemperatureInterval.startTime]
-         * ascending — the ordering contract of `GET`/`PUT /areas/{areaId}/heating-schedule`.
+         * Builds the view from domain intervals, sorting them by their first day of the week and then by
+         * [TemperatureInterval.startTime], each with its days in week order — the ordering contract of
+         * `GET`/`PUT /areas/{areaId}/heating-schedule`.
          *
          * This factory is the single point applying that contract: build the view through it,
          * not via the primary constructor, whenever intervals come from an unordered source.
@@ -21,11 +23,12 @@ data class HeatingScheduleView(
             intervals: Collection<TemperatureInterval>
         ) = HeatingScheduleView(
             defaultTemperature = defaultTemperature,
-            intervals = intervals.sortedBy { it.startTime }.map {
+            intervals = intervals.sortedWith(compareBy({ it.days.min() }, { it.startTime })).map {
                 IntervalView(
                     temperature = it.temperature,
                     startTime = it.startTime,
-                    endTime = it.endTime
+                    endTime = it.endTime,
+                    days = it.days.sorted()
                 )
             }
         )
@@ -35,5 +38,6 @@ data class HeatingScheduleView(
 data class IntervalView(
     val temperature: Temperature,
     val startTime: LocalTime,
-    val endTime: LocalTime
+    val endTime: LocalTime,
+    val days: List<DayOfWeek>
 )

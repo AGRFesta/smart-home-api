@@ -26,6 +26,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.math.BigDecimal
+import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
@@ -88,7 +89,8 @@ class AreaHeatingScheduleController(
                 TemperatureInterval(
                     temperature = Temperature.of(it.temperature),
                     startTime = parseTime(it.startTime),
-                    endTime = parseTime(it.endTime)
+                    endTime = parseTime(it.endTime),
+                    days = it.days.orEmpty().map(::parseDay).toSet()
                 )
             }
             domainIntervals to Temperature.of(request.defaultTemperature)
@@ -128,6 +130,13 @@ private fun parseTime(value: String): LocalTime =
         throw IllegalArgumentException("Invalid time format '$value', expected $INTERVAL_TIME_FORMAT")
     }
 
+private fun parseDay(value: String): DayOfWeek =
+    try {
+        DayOfWeek.valueOf(value.uppercase())
+    } catch (e: IllegalArgumentException) {
+        throw IllegalArgumentException("Invalid day '$value', expected one of ${DayOfWeek.entries}", e)
+    }
+
 data class HeatingScheduleRequest(
     val defaultTemperature: BigDecimal,
     val intervals: List<IntervalRequest>
@@ -136,5 +145,6 @@ data class HeatingScheduleRequest(
 data class IntervalRequest(
     val temperature: BigDecimal,
     val startTime: String,
-    val endTime: String
+    val endTime: String,
+    val days: List<String>? = null
 )

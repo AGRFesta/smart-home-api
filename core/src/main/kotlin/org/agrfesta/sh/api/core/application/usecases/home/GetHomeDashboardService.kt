@@ -34,7 +34,7 @@ import org.agrfesta.sh.api.core.domain.failures.ReadingsLookupFailure
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
-import java.time.LocalTime
+import java.time.LocalDateTime
 import java.util.UUID
 
 @Service
@@ -48,7 +48,7 @@ class GetHomeDashboardService(
 ) : GetHomeDashboardUseCase {
 
     override fun execute(): Either<GetHomeDashboardFailure, HomeDashboardView> {
-        val currentTime = timeProvider.currentLocalTime()
+        val currentTime = timeProvider.currentLocalDateTime()
         val heatingActive = resolveHeatingActive()
         return areasWithDevicesRepository.getAllAreasWithDevices()
             .mapLeft { DashboardRepositoryError }
@@ -131,10 +131,12 @@ class GetHomeDashboardService(
         return FieldSuccess(humidities.average())
     }
 
-    private fun resolveTargetTemperature(areaId: UUID, currentTime: LocalTime): FieldResult<Temperature?> =
+    private fun resolveTargetTemperature(areaId: UUID, currentTime: LocalDateTime): FieldResult<Temperature?> =
         temperatureSettingsRepository.findAreaSetting(areaId)
             .fold(
                 { FieldFailure("Unable to retrieve area target temperature") },
-                { setting -> FieldSuccess(setting?.targetTemperatureAt(currentTime)) }
+                { setting ->
+                    FieldSuccess(setting?.targetTemperatureAt(currentTime.dayOfWeek, currentTime.toLocalTime()))
+                }
             )
 }

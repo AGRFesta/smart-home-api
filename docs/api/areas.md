@@ -453,7 +453,8 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 
 ### Response: `200 OK` — schedule exists
 
-`intervals` are always sorted by `startTime` ascending.
+`intervals` are always sorted by their first day of the week, then by `startTime` ascending. The
+`days` of each interval are listed from `MONDAY` to `SUNDAY`.
 
 ```json
 {
@@ -462,7 +463,8 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
     {
       "temperature": 18.0,
       "startTime": "23:00",
-      "endTime": "06:30"
+      "endTime": "06:30",
+      "days": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
     }
   ]
 }
@@ -519,49 +521,80 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 
 ```json
 {
-  "defaultTemperature": 21.5,
+  "defaultTemperature": 19.0,
   "intervals": [
     {
-      "temperature": 18.0,
-      "startTime": "23:00",
-      "endTime": "06:30"
+      "temperature": 21.0,
+      "startTime": "07:00",
+      "endTime": "09:00",
+      "days": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
+    },
+    {
+      "temperature": 21.0,
+      "startTime": "08:30",
+      "endTime": "11:00",
+      "days": ["SATURDAY", "SUNDAY"]
     }
   ]
 }
 ```
 
-| Field                       | Type     | Notes                                        |
-|-----------------------------|----------|----------------------------------------------|
-| `defaultTemperature`        | `number` | Celsius; used when no interval is active     |
-| `intervals`                 | `array`  | May be empty                                 |
-| `intervals[].temperature`   | `number` | Celsius                                      |
-| `intervals[].startTime`     | `string` | `HH:mm` format                              |
-| `intervals[].endTime`       | `string` | `HH:mm` format; may cross midnight           |
+| Field                       | Type       | Notes                                                                 |
+|-----------------------------|------------|-----------------------------------------------------------------------|
+| `defaultTemperature`        | `number`   | Celsius; used every day when no interval is active                    |
+| `intervals`                 | `array`    | May be empty                                                          |
+| `intervals[].temperature`   | `number`   | Celsius                                                               |
+| `intervals[].startTime`     | `string`   | `HH:mm` format; included                                              |
+| `intervals[].endTime`       | `string`   | `HH:mm` format; excluded; may cross midnight                          |
+| `intervals[].days`          | `string[]` | Required; at least one of `MONDAY` … `SUNDAY`, in any case; repeats are ignored |
+
+An interval is active only on the days it declares, in the local time zone of the home. It belongs
+to the day it starts on: when `endTime` precedes `startTime` it continues into the morning after,
+and an `endTime` of `00:00` ends it at midnight. Two intervals must not be active at the same moment
+of the week, including across midnight and from Sunday into Monday. An interval that holds every day
+lists all seven days.
 
 ### Response: `200 OK`
 
-Returns the saved schedule. `intervals` are always sorted by `startTime` ascending, regardless of
-the order they were submitted in.
+Returns the saved schedule, ordered as `GET` orders it: `intervals` by their first day of the week,
+then by `startTime`; the `days` of each interval from `MONDAY` to `SUNDAY`, each once.
 
 ```json
 {
-  "defaultTemperature": 21.5,
+  "defaultTemperature": 19.0,
   "intervals": [
     {
-      "temperature": 18.0,
-      "startTime": "23:00",
-      "endTime": "06:30"
+      "temperature": 21.0,
+      "startTime": "07:00",
+      "endTime": "09:00",
+      "days": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
+    },
+    {
+      "temperature": 21.0,
+      "startTime": "08:30",
+      "endTime": "11:00",
+      "days": ["SATURDAY", "SUNDAY"]
     }
   ]
 }
 ```
 
-| Field                       | Type     | Notes                              |
-|-----------------------------|----------|------------------------------------|
-| `defaultTemperature`        | `number` | Celsius                            |
-| `intervals[].temperature`   | `number` | Celsius                            |
-| `intervals[].startTime`     | `string` | `HH:mm`                           |
-| `intervals[].endTime`       | `string` | `HH:mm`                           |
+| Field                       | Type       | Notes                              |
+|-----------------------------|------------|------------------------------------|
+| `defaultTemperature`        | `number`   | Celsius                            |
+| `intervals[].temperature`   | `number`   | Celsius                            |
+| `intervals[].startTime`     | `string`   | `HH:mm`                            |
+| `intervals[].endTime`       | `string`   | `HH:mm`                            |
+| `intervals[].days`          | `string[]` | From `MONDAY` to `SUNDAY`          |
+
+### Response: `400 Bad Request` — invalid interval
+
+An interval without `days`, with an empty `days`, with a name that is not a day, or with a time
+not in `HH:mm` format. The schedule stays unchanged.
+
+```json
+{ "message": "Invalid day 'FUNDAY', expected one of [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]" }
+```
 
 ### Response: `422 Unprocessable Entity` — overlapping intervals
 
@@ -591,9 +624,10 @@ the order they were submitted in.
 | Status | Condition                                         |
 |--------|---------------------------------------------------|
 | `200`  | Schedule saved; body contains the updated resource |
+| `400`  | An interval has missing, empty or invalid `days`, or an invalid time |
 | `401`  | Missing, empty, or invalid Bearer token           |
 | `404`  | Area not found                                    |
-| `422`  | One or more intervals overlap                     |
+| `422`  | Two intervals are active at the same moment of the week |
 | `500`  | Persistence failure                               |
 
 ---

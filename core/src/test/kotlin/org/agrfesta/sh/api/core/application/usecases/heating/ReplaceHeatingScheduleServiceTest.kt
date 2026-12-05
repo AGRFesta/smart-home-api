@@ -11,15 +11,16 @@ import io.mockk.verify
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
-import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.OverlappingIntervals
+import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anArea
 import org.agrfesta.sh.api.utils.FakeAreasRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aRandomTemperature
 import org.junit.jupiter.api.Test
+import java.time.DayOfWeek
 import java.time.LocalTime
 import java.util.*
 
@@ -42,8 +43,8 @@ class ReplaceHeatingScheduleServiceTest {
         val areaId = UUID.randomUUID()
         areasRepository.givenArea(anArea(uuid = areaId))
         val overlapping = listOf(
-            TemperatureInterval(aRandomTemperature(), LocalTime.of(8, 0), LocalTime.of(10, 0)),
-            TemperatureInterval(aRandomTemperature(), LocalTime.of(9, 0), LocalTime.of(11, 0))
+            anIntervalOnEveryDay(LocalTime.of(8, 0), LocalTime.of(10, 0)),
+            anIntervalOnEveryDay(LocalTime.of(9, 0), LocalTime.of(11, 0))
         )
 
         sut.execute(areaId, aRandomTemperature(), overlapping)
@@ -82,8 +83,8 @@ class ReplaceHeatingScheduleServiceTest {
     fun `execute() Returns HeatingScheduleView with correct data on success`() {
         val areaId = UUID.randomUUID()
         val defaultTemperature = aRandomTemperature()
-        val interval1 = TemperatureInterval(aRandomTemperature(), LocalTime.of(8, 0), LocalTime.of(10, 0))
-        val interval2 = TemperatureInterval(aRandomTemperature(), LocalTime.of(12, 0), LocalTime.of(14, 0))
+        val interval1 = anIntervalOnEveryDay(LocalTime.of(8, 0), LocalTime.of(10, 0))
+        val interval2 = anIntervalOnEveryDay(LocalTime.of(12, 0), LocalTime.of(14, 0))
         areasRepository.givenArea(anArea(uuid = areaId))
 
         val result = sut.execute(areaId, defaultTemperature, listOf(interval1, interval2)).shouldBeRight()
@@ -111,9 +112,9 @@ class ReplaceHeatingScheduleServiceTest {
     fun `execute() returns intervals sorted by startTime ascending regardless of input order`() {
         // Given
         val areaId = UUID.randomUUID()
-        val noon = TemperatureInterval(aRandomTemperature(), LocalTime.of(12, 0), LocalTime.of(14, 0))
-        val morning = TemperatureInterval(aRandomTemperature(), LocalTime.of(8, 0), LocalTime.of(10, 0))
-        val evening = TemperatureInterval(aRandomTemperature(), LocalTime.of(18, 0), LocalTime.of(20, 0))
+        val noon = anIntervalOnEveryDay(LocalTime.of(12, 0), LocalTime.of(14, 0))
+        val morning = anIntervalOnEveryDay(LocalTime.of(8, 0), LocalTime.of(10, 0))
+        val evening = anIntervalOnEveryDay(LocalTime.of(18, 0), LocalTime.of(20, 0))
         areasRepository.givenArea(anArea(uuid = areaId))
 
         // When
@@ -187,4 +188,7 @@ class ReplaceHeatingScheduleServiceTest {
         result.defaultTemperature shouldBe defaultTemperature
         result.intervals shouldHaveSize 0
     }
+
+    private fun anIntervalOnEveryDay(start: LocalTime, end: LocalTime) =
+        aTemperatureInterval(startTime = start, endTime = end, days = DayOfWeek.entries.toSet())
 }
