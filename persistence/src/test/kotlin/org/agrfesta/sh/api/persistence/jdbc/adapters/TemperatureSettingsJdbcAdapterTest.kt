@@ -168,6 +168,28 @@ class TemperatureSettingsJdbcAdapterTest : AbstractJdbcAdapterTest() {
     }
 
     @Test
+    fun `findAreaSetting() Returns HeatingScheduleRepositoryError when a stored interval has equal times`() {
+        // Given
+        every { timeProvider.now() } returns Instant.now()
+        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
+        sut.createSetting(anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = emptySet()))
+            .shouldBeRight()
+        jdbcTemplate.update(
+            """
+            INSERT INTO smart_home.temperature_interval (uuid, area_uuid, start_time, end_time, temperature)
+            VALUES (:uuid, :areaUuid, '07:00', '07:00', 17.0)
+            """.trimIndent(),
+            mapOf("uuid" to UUID.randomUUID(), "areaUuid" to area.uuid)
+        )
+
+        // When
+        val result = sut.findAreaSetting(area.uuid)
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingScheduleRepositoryError
+    }
+
+    @Test
     fun `persistAreaTemperatureSetting() Persists the days of each interval`() {
         every { timeProvider.now() } returns Instant.now()
         val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }

@@ -63,8 +63,8 @@ data class AreaTemperatureSetting(
  *
  * @property temperature The target temperature for this interval.
  * @property startTime The start time of the interval (inclusive).
- * @property endTime The end time of the interval (exclusive); when it precedes [startTime] the interval
- *   continues into the next morning.
+ * @property endTime The end time of the interval (exclusive), different from [startTime]; when it precedes
+ *   [startTime] the interval continues into the next morning.
  * @property days The days of the week on which the interval starts; at least one
  *   (see `docs/domain/HEATING_SCHEDULE.md`).
  */
@@ -76,6 +76,7 @@ data class TemperatureInterval(
 ) {
     init {
         require(days.isNotEmpty()) { "An interval must declare at least one day" }
+        require(startTime != endTime) { "An interval starts and ends at the same time." }
     }
 
     companion object {

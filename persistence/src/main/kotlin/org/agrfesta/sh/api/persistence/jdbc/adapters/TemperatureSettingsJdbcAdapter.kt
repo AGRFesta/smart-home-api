@@ -98,6 +98,9 @@ class TemperatureSettingsJdbcAdapter(
     } catch (e: DataAccessException) {
         logger.error("Failed to find temperature setting for area '$areaId'", e)
         HeatingScheduleRepositoryError.left()
+    } catch (e: IllegalArgumentException) {
+        logger.error("Stored temperature setting for area '$areaId' violates a domain rule", e)
+        HeatingScheduleRepositoryError.left()
     }
 
     override fun deleteAreaSetting(areaId: UUID): Either<HeatingScheduleRepositoryError, Unit> = try {

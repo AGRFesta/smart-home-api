@@ -1,5 +1,6 @@
 package org.agrfesta.sh.api.controllers
 
+import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
 import com.fasterxml.jackson.databind.ObjectMapper
@@ -20,6 +21,7 @@ import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval.Companion.INTER
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.OverlappingIntervals
+import org.agrfesta.sh.api.core.domain.failures.TemperatureSettingCreationFailure
 import org.agrfesta.sh.api.security.SecurityConfig
 import org.agrfesta.test.mothers.aDailyTime
 import org.agrfesta.test.mothers.aRandomTemperature
@@ -185,6 +187,50 @@ class AreaHeatingScheduleControllerMvcSliceTest(
         val problem: ProblemDetail = objectMapper.readValue(responseBody, ProblemDetail::class.java)
         problem.status shouldBe 422
         problem.title shouldBe "Overlapping Intervals"
+    }
+
+    @Test fun `replaceHeatingSchedule() returns 400 when an interval starts and ends at the same time`() {
+        // Given
+        val temp = aRandomTemperature().value
+        val interval = """{"temperature": $temp, "startTime": "07:00", "endTime": "07:00", "days": ["MONDAY"]}"""
+
+        // When
+        val response = replaceExpectingBadRequest(interval)
+
+        // Then
+        withClue("the message should say that an interval starts and ends at the same time") {
+            response.message shouldContain "starts and ends at the same time"
+        }
+    }
+
+    @Test fun `replaceHeatingSchedule() returns 400 when a same-time interval follows a valid one`() {
+        // Given
+        val temp = aRandomTemperature().value
+        val valid = """{"temperature": $temp, "startTime": "07:00", "endTime": "09:00", "days": ["MONDAY"]}"""
+        val sameTime = """{"temperature": $temp, "startTime": "07:00", "endTime": "07:00", "days": ["MONDAY"]}"""
+
+        // When
+        val response = replaceExpectingBadRequest(valid, sameTime, useCaseOutcome = OverlappingIntervals.left())
+
+        // Then
+        withClue("the same-time interval should be rejected before the overlap check") {
+            response.message shouldContain "starts and ends at the same time"
+        }
+    }
+
+    @Test fun `replaceHeatingSchedule() returns 400 when a same-time interval precedes a valid one`() {
+        // Given
+        val temp = aRandomTemperature().value
+        val sameTime = """{"temperature": $temp, "startTime": "07:00", "endTime": "07:00", "days": ["MONDAY"]}"""
+        val valid = """{"temperature": $temp, "startTime": "07:00", "endTime": "09:00", "days": ["MONDAY"]}"""
+
+        // When
+        val response = replaceExpectingBadRequest(sameTime, valid, useCaseOutcome = OverlappingIntervals.left())
+
+        // Then
+        withClue("the same-time interval should be rejected before the overlap check") {
+            response.message shouldContain "starts and ends at the same time"
+        }
     }
 
     @Test fun `replaceHeatingSchedule() returns 400 when an interval declares a day that does not exist`() {
@@ -447,14 +493,19 @@ class AreaHeatingScheduleControllerMvcSliceTest(
     // //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     /** Sends a PUT whose only interval is [interval], expects 400 and returns its body. */
-    private fun replaceExpectingBadRequest(interval: String): MessageResponse {
-        every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns
+    private fun replaceExpectingBadRequest(
+        vararg intervals: String,
+        useCaseOutcome: Either<TemperatureSettingCreationFailure, HeatingScheduleView> =
             HeatingScheduleView(aRandomTemperature(), emptyList()).right()
+    ): MessageResponse {
+        every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns useCaseOutcome
+        val defaultTemperature = aRandomTemperature().value
+        val body = """{"defaultTemperature": $defaultTemperature, "intervals": [${intervals.joinToString()}]}"""
         val responseBody = mockMvc.perform(
             put("/areas/${UUID.randomUUID()}/heating-schedule")
                 .contentType("application/json")
                 .authenticated()
-                .content("""{"defaultTemperature": ${aRandomTemperature().value}, "intervals": [$interval]}""")
+                .content(body)
         )
             .andExpect(status().isBadRequest)
             .andReturn().response.contentAsString
