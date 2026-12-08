@@ -539,14 +539,14 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 }
 ```
 
-| Field                       | Type       | Notes                                                                 |
-|-----------------------------|------------|-----------------------------------------------------------------------|
-| `defaultTemperature`        | `number`   | Celsius; used every day when no interval is active                    |
-| `intervals`                 | `array`    | May be empty                                                          |
-| `intervals[].temperature`   | `number`   | Celsius                                                               |
-| `intervals[].startTime`     | `string`   | `HH:mm` format; included                                              |
-| `intervals[].endTime`       | `string`   | `HH:mm` format; excluded; may cross midnight                          |
-| `intervals[].days`          | `string[]` | Required; at least one of `MONDAY` … `SUNDAY`, in any case and with any surrounding spaces; repeats are ignored |
+| Field                     | Type       | Notes                                                                                                           |
+|---------------------------|------------|-----------------------------------------------------------------------------------------------------------------|
+| `defaultTemperature`      | `number`   | Celsius; used every day when no interval is active                                                              |
+| `intervals`               | `array`    | May be empty                                                                                                    |
+| `intervals[].temperature` | `number`   | Celsius                                                                                                         |
+| `intervals[].startTime`   | `string`   | `HH:mm` format; included                                                                                        |
+| `intervals[].endTime`     | `string`   | `HH:mm` format; excluded; may cross midnight; must not equal `startTime`                                        |
+| `intervals[].days`        | `string[]` | Required; at least one of `MONDAY` … `SUNDAY`, in any case and with any surrounding spaces; repeats are ignored |
 
 An interval is active only on the days it declares, in the local time zone of the home. It belongs
 to the day it starts on: when `endTime` precedes `startTime` it continues into the morning after,
@@ -589,11 +589,15 @@ then by `startTime`; the `days` of each interval from `MONDAY` to `SUNDAY`, each
 
 ### Response: `400 Bad Request` — invalid interval
 
-An interval without `days`, with an empty `days`, with a `null` or a name that is not a day, or with a time
-not in `HH:mm` format. The schedule stays unchanged.
+An interval without `days`, with an empty `days`, with a `null` or a name that is not a day, with a time
+not in `HH:mm` format, or with an `endTime` equal to its `startTime`. The schedule stays unchanged.
 
 ```json
 { "message": "Invalid day 'FUNDAY', expected one of [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]" }
+```
+
+```json
+{ "message": "An interval starts and ends at the same time." }
 ```
 
 ### Response: `422 Unprocessable Entity` — overlapping intervals
@@ -624,7 +628,7 @@ not in `HH:mm` format. The schedule stays unchanged.
 | Status | Condition                                         |
 |--------|---------------------------------------------------|
 | `200`  | Schedule saved; body contains the updated resource |
-| `400`  | An interval has missing, empty or invalid `days`, or an invalid time |
+| `400`  | An interval has missing, empty or invalid `days`, an invalid time, or the same start and end time |
 | `401`  | Missing, empty, or invalid Bearer token           |
 | `404`  | Area not found                                    |
 | `422`  | Two intervals are active at the same moment of the week |
@@ -671,3 +675,14 @@ Schedule deleted successfully. No response body.
 | `401`  | Missing, empty, or invalid Bearer token |
 | `404`  | Area not found                          |
 | `500`  | Persistence failure                     |
+
+---
+
+# Design notes
+
+**`PUT /areas/{areaId}/heating-schedule` returns `400` for an interval with the same start and end
+time, and `422` for overlapping intervals.** The two codes separate two kinds of error. A `400` means
+that one interval is invalid by itself, whatever the rest of the request contains: no day, a malformed
+time, a start equal to its end. A `422` means that every interval is valid by itself, but the set of
+intervals breaks a rule of the schedule. The decision behind the rule on start and end time is in
+[HEATING_SCHEDULE.md](../domain/HEATING_SCHEDULE.md).

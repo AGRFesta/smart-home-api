@@ -53,6 +53,19 @@ interval that holds every day lists all seven days. The alternative, reading an 
 as "every day", was rejected: a request that forgets the field would silently heat every day of the
 week.
 
+### An interval that starts and ends at the same time is rejected
+
+An interval such as `07:00 – 07:00` covers no minute, because its end is excluded, so it is never
+active. A schedule that contains one is rejected as a whole, before the overlap check. The
+alternative, to ignore such an interval in the overlap check, was rejected: an interval that covers
+no minute is almost certainly a mistake of the person who writes the schedule. `07:00 – 07:00` does
+not mean "the whole day"; the default temperature, or two intervals, express a whole day.
+
+The constructor of `TemperatureInterval` applies this rule, as it applies the rule on days, so such an
+interval cannot exist in the domain. The database has no constraint on the two times: a row inserted
+by hand with the same start and end time makes every read of that schedule return a repository error,
+the heating evaluation included.
+
 ### The days are read in the local time zone of the home
 
 The current day and time come from the `TimeProvider` outbound port, in the zone of the application

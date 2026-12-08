@@ -1,5 +1,6 @@
 package org.agrfesta.sh.api.core.domain.areas
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import org.agrfesta.sh.api.core.domain.commons.Temperature
@@ -24,6 +25,19 @@ class AreaTemperatureSettingTest {
         defaultTemperature = defaultTemperature,
         temperatureSchedule = intervals.toSet()
     )
+
+    @Test
+    fun `TemperatureInterval rejects an interval that starts where it ends`() {
+        // When
+        val exception = shouldThrow<IllegalArgumentException> {
+            TemperatureInterval(intervalTemperature, LocalTime.of(7, 0), LocalTime.of(7, 0), setOf(MONDAY))
+        }
+
+        // Then
+        withClue("the message should say that the interval starts and ends at the same time") {
+            exception.message shouldBe "An interval starts and ends at the same time."
+        }
+    }
 
     @Test
     fun `targetTemperatureAt() returns the default temperature on a day the matching interval does not declare`() {
