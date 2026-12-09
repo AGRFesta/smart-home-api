@@ -18,10 +18,8 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevic
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.FailureByException
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.SharedHeater
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.PropertyRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
-import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
-import org.agrfesta.sh.api.core.application.usecases.heating.HeatingStrategySelector.Companion.HEATING_STRATEGY_KEY
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.commons.Percentage
 import org.agrfesta.sh.api.core.domain.commons.Temperature
@@ -48,9 +46,8 @@ import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
 import org.agrfesta.sh.api.utils.FakeAreasRepository
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
-import org.agrfesta.sh.api.utils.FakePropertyRepository
+import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
-import org.agrfesta.test.mothers.aRandomUniqueString
 import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
@@ -64,7 +61,7 @@ class EvaluateHeatingStateServiceTest {
     }
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
     private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(FakeAreasRepository())
-    private val propertyRepository = FakePropertyRepository()
+    private val heatingSettings = FakeHeatingSettingsRepository()
     private val timeProvider: TimeProvider = mockk()
     private val strategySelector: HeatingStrategySelector = mockk()
     private val decide: HeatingDecider = mockk()
@@ -73,7 +70,7 @@ class EvaluateHeatingStateServiceTest {
 
     init {
         every { timeProvider.currentLocalDateTime() } returns LocalDateTime.now()
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
+        heatingSettings.givenEnabled(true)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns emptyList<AreaWithDevicesView>().right()
         every { strategySelector.select() } returns decide
     }
@@ -81,7 +78,7 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() returns Skipped and does not act when heating is disabled`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
+        heatingSettings.givenEnabled(false)
         devicesRepository.givenReadFails()
 
         // When
@@ -98,14 +95,14 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() returns HeatingFlagUnavailable and does not act when the enabled-flag fetch fails`() {
         // Given
-        propertyRepository.givenReadFails()
+        heatingSettings.givenReadFails()
         devicesRepository.givenReadFails()
 
         // When
         val result = sut.execute()
 
         // Then
-        withClue("an unreadable heating.enabled flag must surface as a failure, before the devices are read") {
+        withClue("an unreadable heating flag must surface as a failure, before the devices are read") {
             result shouldBe HeatingFlagUnavailable.left()
         }
         verify(exactly = 0) { areasWithDevicesRepository.getAllAreasWithDevices() }
@@ -113,32 +110,15 @@ class EvaluateHeatingStateServiceTest {
     }
 
     @Test
-    fun `execute() returns Skipped and does not act when HEATING_ENABLED_KEY is missing`() {
+    fun `execute() returns Skipped and does not act when the heating flag was never written`() {
         // Given
         devicesRepository.givenReadFails()
 
         // When
-        val result = anEvaluation(propertyRepository = FakePropertyRepository()).execute()
+        val result = anEvaluation(heatingSettings = FakeHeatingSettingsRepository()).execute()
 
         // Then
-        withClue("a missing heating.enabled flag means heating is disabled: no failure, and no read of the devices") {
-            result shouldBe HeatingEvaluationReport.Skipped.right()
-        }
-        verify(exactly = 0) { areasWithDevicesRepository.getAllAreasWithDevices() }
-        verify(exactly = 0) { decide(any()) }
-    }
-
-    @Test
-    fun `execute() returns Skipped and does not act when HEATING_ENABLED_KEY is not a boolean string`() {
-        // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, aRandomUniqueString())
-        devicesRepository.givenReadFails()
-
-        // When
-        val result = sut.execute()
-
-        // Then
-        withClue("a non-boolean heating.enabled flag means heating is disabled: no failure, no read of the devices") {
+        withClue("a missing heating flag means heating is disabled: no failure, and no read of the devices") {
             result shouldBe HeatingEvaluationReport.Skipped.right()
         }
         verify(exactly = 0) { areasWithDevicesRepository.getAllAreasWithDevices() }
@@ -526,7 +506,7 @@ class EvaluateHeatingStateServiceTest {
         // Given — 3 areas sharing one heater: 1 below range (demands), 2 in-band with heater OFF (no demand)
         val (heaterDto, heater) = aStubbedHeater()
         givenDiscriminatingAreas(heaterDto)
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
+        heatingSettings.givenStrategy(COMFORT)
 
         // When
         sutWithRealSelector().execute()
@@ -543,7 +523,7 @@ class EvaluateHeatingStateServiceTest {
         // Given — same discriminating set: demand ratio 1/3 < threshold 0.5
         val (heaterDto, heater) = aStubbedHeater()
         givenDiscriminatingAreas(heaterDto)
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, ECONOMY.name)
+        heatingSettings.givenStrategy(ECONOMY)
 
         // When
         sutWithRealSelector().execute()
@@ -559,7 +539,7 @@ class EvaluateHeatingStateServiceTest {
     fun `execute() with the real selector falls back to the default strategy when no strategy is configured`() {
         // Given — default is ECONOMY; missing strategy entry must fall back to it (-> OFF on this set)
         val (heaterDto, heater) = aStubbedHeater()
-        givenDiscriminatingAreas(heaterDto) // no HEATING_STRATEGY_KEY property
+        givenDiscriminatingAreas(heaterDto) // no strategy stored
 
         // When
         sutWithRealSelector(default = ECONOMY).execute()
@@ -583,7 +563,7 @@ class EvaluateHeatingStateServiceTest {
         )
         devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
+        heatingSettings.givenStrategy(COMFORT)
 
         // When
         val result = sutWithRealSelector().execute()
@@ -633,7 +613,7 @@ class EvaluateHeatingStateServiceTest {
             anAreaServedBy(listOf(heater1Dto), current = Temperature.of("18"), target = Temperature.of("21"))
         devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
+        heatingSettings.givenStrategy(COMFORT)
 
         // When
         val result = sutWithRealSelector().execute()
@@ -659,7 +639,7 @@ class EvaluateHeatingStateServiceTest {
             anAreaServedBy(listOf(heater1Dto), current = Temperature.of("18"), target = Temperature.of("21"))
         devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
+        heatingSettings.givenStrategy(COMFORT)
 
         // When
         val result = sutWithRealSelector().execute()
@@ -685,7 +665,7 @@ class EvaluateHeatingStateServiceTest {
             anAreaServedBy(listOf(heater1Dto), current = Temperature.of("18"), target = Temperature.of("21"))
         devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
+        heatingSettings.givenStrategy(COMFORT)
 
         // When
         val result = sutWithRealSelector().execute()
@@ -797,20 +777,20 @@ class EvaluateHeatingStateServiceTest {
     }
 
     private fun anEvaluation(
-        propertyRepository: PropertyRepository = this.propertyRepository,
+        heatingSettings: HeatingSettingsRepository = this.heatingSettings,
         strategySelector: HeatingStrategySelector = this.strategySelector
     ) = EvaluateHeatingStateService(
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         areasWithDevicesRepository,
         temperatureSettingsRepository,
         strategySelector,
-        propertyRepository,
+        heatingSettings,
         timeProvider,
         HeatingActuationLock()
     )
 
     private fun sutWithRealSelector(default: SharedHeatingStrategy = ECONOMY) =
-        anEvaluation(strategySelector = HeatingStrategySelector(default, Percentage.of("0.5"), propertyRepository))
+        anEvaluation(strategySelector = HeatingStrategySelector(default, Percentage.of("0.5"), heatingSettings))
 
     /**
      * Wires three areas that all share [heaterDto]: one below its target range (demands heat) and two

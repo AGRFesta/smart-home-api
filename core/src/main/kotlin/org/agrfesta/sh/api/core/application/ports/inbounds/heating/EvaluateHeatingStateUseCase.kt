@@ -9,7 +9,7 @@ interface EvaluateHeatingStateUseCase {
     /**
      * Evaluates the current heating state across all heatable areas and drives actuators accordingly.
      *
-     * Reads the `heating.enabled` flag from the property store; if disabled or missing, returns
+     * Reads whether heating is enabled from the heating settings; if disabled or never set, returns
      * [HeatingEvaluationReport.Skipped] without touching any device. Otherwise fetches devices and
      * areas, groups heatable areas by shared heater, delegates the decision to the configured heating
      * strategy and returns [HeatingEvaluationReport.Evaluated] with one outcome per heater: the command

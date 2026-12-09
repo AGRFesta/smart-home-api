@@ -11,7 +11,7 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.devices.FailureByExc
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Heater
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Sensor
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.SensorReadingsFailure
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.PropertyRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
 import org.agrfesta.sh.api.core.domain.commons.Temperature
@@ -40,16 +40,12 @@ class EvaluateHeatingStateService(
     private val areasWithDevicesRepository: AreasWithDevicesRepository,
     private val temperatureSettingsRepository: TemperatureSettingsRepository,
     private val strategySelector: HeatingStrategySelector,
-    private val propertyRepository: PropertyRepository,
+    private val heatingSettingsRepository: HeatingSettingsRepository,
     private val timeProvider: TimeProvider,
     private val heatingActuationLock: HeatingActuationLock
 ) : EvaluateHeatingStateUseCase {
 
     private val logger by LoggerDelegate()
-
-    companion object {
-        const val HEATING_ENABLED_KEY = "heating.enabled"
-    }
 
     /**
      * A heatable area resolved against the device registry: it has at least one sensor driver; [heaters] are the
@@ -183,7 +179,5 @@ class EvaluateHeatingStateService(
             ?.targetTemperatureAt(currentTime.dayOfWeek, currentTime.toLocalTime())
 
     private fun isEnabled(): Either<EvaluateHeatingStateFailure, Boolean> =
-        propertyRepository.findEntry(HEATING_ENABLED_KEY)
-            .mapLeft { HeatingFlagUnavailable }
-            .map { it?.value?.equals("true", ignoreCase = true) ?: false }
+        heatingSettingsRepository.findEnabled().mapLeft { HeatingFlagUnavailable }
 }

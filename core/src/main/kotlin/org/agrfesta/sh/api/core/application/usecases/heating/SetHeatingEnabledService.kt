@@ -5,9 +5,8 @@ import arrow.core.raise.either
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.SetHeatingEnabledUseCase
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Heater
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.PropertyRepository
-import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
 import org.agrfesta.sh.api.core.domain.failures.SetHeatingEnabledFailure
 import org.agrfesta.sh.api.core.domain.heating.SetHeatingEnabledReport
 import org.agrfesta.sh.api.utils.LoggerDelegate
@@ -16,7 +15,7 @@ import java.util.UUID
 
 @Service
 class SetHeatingEnabledService(
-    private val propertyRepository: PropertyRepository,
+    private val heatingSettingsRepository: HeatingSettingsRepository,
     private val homeStateRefreshPublisher: HomeStateRefreshPublisher,
     private val registeredDeviceDrivers: RegisteredDeviceDrivers,
     private val heatingActuationLock: HeatingActuationLock,
@@ -28,7 +27,7 @@ class SetHeatingEnabledService(
     override fun execute(enabled: Boolean): Either<SetHeatingEnabledFailure, SetHeatingEnabledReport> =
         heatingActuationLock.withLock {
             either {
-                propertyRepository.upsert(HEATING_ENABLED_KEY, enabled.toString())
+                heatingSettingsRepository.setEnabled(enabled)
                     .onRight { homeStateRefreshPublisher.publish() }
                     .bind()
                 val failedHeaters = if (enabled) {

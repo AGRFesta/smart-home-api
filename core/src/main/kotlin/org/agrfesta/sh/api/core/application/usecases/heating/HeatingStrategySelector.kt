@@ -1,9 +1,7 @@
 package org.agrfesta.sh.api.core.application.usecases.heating
 
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.PropertyRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
 import org.agrfesta.sh.api.core.domain.commons.Percentage
-import org.agrfesta.sh.api.core.domain.failures.PropertyNotFound
-import org.agrfesta.sh.api.core.domain.failures.PropertyRepositoryError
 import org.agrfesta.sh.api.core.domain.heating.HeatingDecider
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.COMFORT
@@ -13,26 +11,18 @@ import org.agrfesta.sh.api.core.domain.heating.decideEconomy
 import org.agrfesta.sh.api.utils.LoggerDelegate
 
 /**
- * Thin selector that resolves the active [SharedHeatingStrategy] from the property store and exposes
+ * Thin selector that resolves the active [SharedHeatingStrategy] from [HeatingSettingsRepository] and exposes
  * it as a pure [HeatingDecider].
  *
- * It reads the strategy name from the [HEATING_STRATEGY_KEY] property; when the key is missing, the
- * value is invalid, or a persistence error occurs, it falls back to [defaultStrategy] so the system
+ * When no valid strategy is stored, or the read fails, it falls back to [defaultStrategy] so the system
  * remains operational. The selector performs no heating I/O: it only chooses which pure decision to apply.
  */
 class HeatingStrategySelector(
     private val defaultStrategy: SharedHeatingStrategy,
     private val economyThreshold: Percentage,
-    private val propertyRepository: PropertyRepository
+    private val heatingSettingsRepository: HeatingSettingsRepository
 ) {
     private val logger by LoggerDelegate()
-
-    companion object {
-        /**
-         * The property key used to store the name of the active heating strategy.
-         */
-        const val HEATING_STRATEGY_KEY = "heating.strategy"
-    }
 
     fun select(): HeatingDecider = when (resolveStrategy()) {
         COMFORT -> ::decideComfort
@@ -40,22 +30,15 @@ class HeatingStrategySelector(
     }
 
     private fun resolveStrategy(): SharedHeatingStrategy =
-        propertyRepository.getEntry(HEATING_STRATEGY_KEY).fold(
+        heatingSettingsRepository.findStrategy().fold(
             ifLeft = {
-                when (it) {
-                    is PropertyNotFound ->
-                        logger.error("$HEATING_STRATEGY_KEY property is missing. Falling back to default.")
-                    PropertyRepositoryError ->
-                        logger.error("Unable to fetch $HEATING_STRATEGY_KEY property. Falling back to default.")
-                }
+                logger.error("Unable to read the heating strategy. Falling back to ${defaultStrategy.name}.")
                 defaultStrategy
             },
-            ifRight = { it.value.toSharedHeatingStrategyOrDefault() }
+            ifRight = { strategy ->
+                strategy ?: defaultStrategy.also {
+                    logger.error("No valid heating strategy is stored. Falling back to ${it.name}.")
+                }
+            }
         )
-
-    private fun String.toSharedHeatingStrategyOrDefault(): SharedHeatingStrategy =
-        SharedHeatingStrategy.fromName(this) ?: run {
-            logger.error("'$this' is not a valid heating strategy. Falling back to ${defaultStrategy.name}")
-            defaultStrategy
-        }
 }

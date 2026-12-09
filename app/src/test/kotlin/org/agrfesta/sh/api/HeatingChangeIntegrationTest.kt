@@ -18,8 +18,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepositor
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.SensorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
-import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
-import org.agrfesta.sh.api.core.application.usecases.heating.HeatingStrategySelector.Companion.HEATING_STRATEGY_KEY
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.core.domain.devices.Provider
@@ -57,8 +55,8 @@ class HeatingChangeIntegrationTest(
         netatmoClientAsserter.clear()
         cache.set(NETATMO_ACCESS_TOKEN_CACHE_KEY, aRandomUniqueString())
         netatmoClientAsserter.givenHomeStatusFetchResponse(aNetatmoHomeStatus())
-        propertyRepository.upsert(HEATING_ENABLED_KEY, "true")
-        propertyRepository.upsert(HEATING_STRATEGY_KEY, "COMFORT")
+        propertyRepository.upsert("heating.enabled", "true")
+        propertyRepository.upsert("heating.strategy", "COMFORT")
     }
 
     @Test fun `replaceHeatingSchedule() turns the Smarther ON when the target rises from 19 to 22 degrees`() {

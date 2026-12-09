@@ -15,8 +15,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepositor
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.SensorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
-import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
-import org.agrfesta.sh.api.core.application.usecases.heating.HeatingStrategySelector.Companion.HEATING_STRATEGY_KEY
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.core.domain.devices.Provider
@@ -60,8 +58,8 @@ class HeatingEvaluationIntegrationTest(
 
     @Test fun `execute() commands every heater when Netatmo answers 503 to the OFF command of one Smarther`() {
         // Given
-        propertyRepository.upsert(HEATING_ENABLED_KEY, "true")
-        propertyRepository.upsert(HEATING_STRATEGY_KEY, "COMFORT")
+        propertyRepository.upsert("heating.enabled", "true")
+        propertyRepository.upsert("heating.strategy", "COMFORT")
         val livingRoom = anArea()
         areasRepository.save(livingRoom)
         temperatureSettingsRepository.createSetting(

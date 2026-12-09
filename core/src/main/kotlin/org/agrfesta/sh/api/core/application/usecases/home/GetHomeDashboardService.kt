@@ -5,8 +5,8 @@ import org.agrfesta.sh.api.core.application.ports.inbounds.home.GetHomeDashboard
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
 import org.agrfesta.sh.api.core.application.ports.outbounds.alerts.AlertsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevicesRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.sensors.SensorsCurrentReadingsRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.PropertyRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldFailure
@@ -18,8 +18,6 @@ import org.agrfesta.sh.api.core.application.readmodels.home.HeatingView
 import org.agrfesta.sh.api.core.application.readmodels.home.HomeDashboardView
 import org.agrfesta.sh.api.core.application.readmodels.home.HumidityView
 import org.agrfesta.sh.api.core.application.readmodels.home.MeasurementsView
-import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
-import org.agrfesta.sh.api.core.application.usecases.heating.HeatingStrategySelector.Companion.HEATING_STRATEGY_KEY
 import org.agrfesta.sh.api.core.domain.alerts.Alert
 import org.agrfesta.sh.api.core.domain.alerts.AlertStatus
 import org.agrfesta.sh.api.core.domain.alerts.AlertTarget
@@ -39,7 +37,7 @@ import java.util.UUID
 
 @Service
 class GetHomeDashboardService(
-    private val propertyRepository: PropertyRepository,
+    private val heatingSettingsRepository: HeatingSettingsRepository,
     private val areasWithDevicesRepository: AreasWithDevicesRepository,
     private val sensorsCurrentReadingsRepository: SensorsCurrentReadingsRepository,
     private val temperatureSettingsRepository: TemperatureSettingsRepository,
@@ -98,17 +96,17 @@ class GetHomeDashboardService(
         )
 
     private fun resolveHeatingActive(): FieldResult<Boolean> =
-        propertyRepository.findEntry(HEATING_ENABLED_KEY)
+        heatingSettingsRepository.findEnabled()
             .fold(
                 { FieldFailure("Unable to retrieve heating status") },
-                { entry -> FieldSuccess(entry?.value?.equals("true", ignoreCase = true) ?: false) }
+                { FieldSuccess(it) }
             )
 
     private fun resolveStrategy(): FieldResult<SharedHeatingStrategy?> =
-        propertyRepository.findEntry(HEATING_STRATEGY_KEY)
+        heatingSettingsRepository.findStrategy()
             .fold(
                 { FieldFailure("Unable to retrieve heating strategy") },
-                { entry -> FieldSuccess(entry?.value?.let { SharedHeatingStrategy.fromName(it) }) }
+                { FieldSuccess(it) }
             )
 
     private fun resolveCurrentTemperature(

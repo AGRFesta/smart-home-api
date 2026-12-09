@@ -12,7 +12,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.devices.FailureByExc
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
-import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.heating.HeaterCommand
 import org.agrfesta.sh.api.core.domain.heating.HeatingDecider
@@ -21,7 +20,7 @@ import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
 import org.agrfesta.sh.api.utils.FakeAreasRepository
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
-import org.agrfesta.sh.api.utils.FakePropertyRepository
+import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
@@ -31,7 +30,7 @@ import kotlin.concurrent.thread
 
 /** A heating disable requested while a heating evaluation is in progress takes effect after it. */
 class HeatingDisableDuringEvaluationTest {
-    private val propertyRepository = FakePropertyRepository()
+    private val heatingSettings = FakeHeatingSettingsRepository()
     private val devicesRepository = FakeDevicesRepository()
     private val factory: ProviderDevicesFactory = mockk {
         every { provider } returns Provider.SWITCHBOT
@@ -50,12 +49,12 @@ class HeatingDisableDuringEvaluationTest {
         areasWithDevicesRepository,
         temperatureSettingsRepository,
         strategySelector,
-        propertyRepository,
+        heatingSettings,
         timeProvider,
         heatingActuationLock
     )
     private val disable = SetHeatingEnabledService(
-        propertyRepository,
+        heatingSettings,
         homeStateRefreshPublisher,
         registeredDeviceDrivers,
         heatingActuationLock,
@@ -69,7 +68,7 @@ class HeatingDisableDuringEvaluationTest {
 
     @Test fun `a disable requested while an evaluation commands a heater sends OFF after the evaluation's ON`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
+        heatingSettings.givenEnabled(true)
         every { decide(any()) } returns HeaterCommand.ON
         val heater = givenHeaterInHeatableArea()
         val onInFlight = CountDownLatch(1)
