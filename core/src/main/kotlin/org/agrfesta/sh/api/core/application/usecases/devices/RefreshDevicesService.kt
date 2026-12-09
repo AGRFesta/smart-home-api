@@ -40,23 +40,30 @@ class RefreshDevicesService(
                     { Device(uuid = uuid, providerData = pd) }
                 )
             }
-        val updatedDevices = providerDevices.mapNotNull { pd ->
-            devices.find { it.deviceProviderId == pd.deviceProviderId && it.provider == pd.provider }
-                ?.copy(name = pd.name, status = DeviceStatus.PAIRED, model = pd.model)
-        }
-        updatedDevices.forEach { devicesRepository.update(it.uuid, it.name, it.status, it.model) }
+        val updatedDevices = providerDevices
+            .mapNotNull { pd ->
+                devices.find { it.deviceProviderId == pd.deviceProviderId && it.provider == pd.provider }
+                    ?.copy(name = pd.name, status = DeviceStatus.PAIRED, model = pd.model)
+            }
+            .filter { writeUpdate(it) }
         val detachedDevices = devices
             .filter { d ->
                 providerDevices.none { it.deviceProviderId == d.deviceProviderId && it.provider == d.provider }
             }
             .map { it.copy(status = DeviceStatus.DETACHED) }
-        detachedDevices.forEach { devicesRepository.update(it.uuid, it.name, it.status, it.model) }
+            .filter { writeUpdate(it) }
         return RefreshDevicesResult(
             newDevices = newDevices,
             updatedDevices = updatedDevices,
             detachedDevices = detachedDevices
         ).right()
     }
+
+    /** Writes the name, status and model of [device]; returns whether the repository stored them. */
+    private fun writeUpdate(device: Device): Boolean =
+        devicesRepository.update(device.uuid, device.name, device.status, device.model)
+            .onLeft { logger.warn("Update of device ${device.uuid} failed, it is left out of the result: $it") }
+            .isRight()
 
     /**
      * Fetches the devices of a provider, or none when the provider fails, so that its devices are detached.

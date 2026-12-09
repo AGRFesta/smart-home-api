@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Remove `GET /properties/{key}`, `PUT /properties/{key}` and `POST /properties/batch`: they exposed the provider refresh tokens to any API key. `PUT /heating/enabled` and `PUT /heating/strategy` replace them for the heating settings. (#265)
 
 ### Fixed
+- Fix `POST /devices/synchronizations` listing in `updatedDevices` or `detachedDevices` a device whose update failed to be stored; such a device is now left out of the response and its failure is logged. (#310)
 - Fix `GET /home` and `GET /home/stream` reporting a `heating.targetTemperature` for an area without a heater; it is now `null` there, and `heating` and `humidity` are documented as always present. (#307)
 - Fix `GET /home` reporting `globalState.strategy` as `null` when the saved strategy name has surrounding spaces; it now reads the name the same way the heating evaluation does. (#264)
 - Fix heaters staying on while heating is enabled: every evaluation commands every registered heater, turns OFF a heater with no heatable area, and commands each heater of an area with several heaters instead of only the first. (#262)

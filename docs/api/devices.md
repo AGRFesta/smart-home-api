@@ -324,6 +324,8 @@ Synchronises the persisted device list with the current snapshot from all regist
 
 For each provider, devices are fetched and compared against the persisted list. The operation is
 best-effort: a failure on a single provider or a single device does not abort the synchronisation.
+The three lists contain only the devices that the system stored: a device whose creation or update
+fails appears in none of them.
 
 ### Request
 
