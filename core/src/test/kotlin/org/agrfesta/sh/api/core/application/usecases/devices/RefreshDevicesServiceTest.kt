@@ -2,6 +2,10 @@ package org.agrfesta.sh.api.core.application.usecases.devices
 
 import arrow.core.left
 import arrow.core.right
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.throwables.shouldThrow
@@ -25,6 +29,7 @@ import org.agrfesta.sh.api.domain.aProviderDeviceData
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -353,20 +358,19 @@ class RefreshDevicesServiceTest {
     }
 
     @Test
-    fun `execute() skips silently when update() fails for a detached device`() {
+    fun `execute() leaves out of detachedDevices a device whose update fails`() {
         // Given
         val storedDevice = aDevice(status = DeviceStatus.PAIRED)
-        val expectedDetachedDevice = storedDevice.copy(status = DeviceStatus.DETACHED)
         devicesRepository.givenDevice(storedDevice)
         every { provider.getAllDevices() } returns emptyList<ProviderDeviceData>().right()
-        devicesRepository.givenUpdateFails()
+        devicesRepository.givenUpdateFails(storedDevice.uuid)
 
         // When
         val result = sut.execute().shouldBeRight()
 
         // Then
-        withClue("detachedDevices should still contain the device even when update fails") {
-            result.detachedDevices.shouldContainExactly(expectedDetachedDevice)
+        withClue("detachedDevices should not contain a device whose update failed") {
+            result.detachedDevices.shouldBeEmpty()
         }
         result.newDevices.shouldBeEmpty()
         result.updatedDevices.shouldBeEmpty()
@@ -433,7 +437,7 @@ class RefreshDevicesServiceTest {
     }
 
     @Test
-    fun `execute() skips silently when update() fails for an updated device`() {
+    fun `execute() leaves out of updatedDevices a device whose update fails`() {
         // Given
         val providerDeviceData = aProviderDeviceData()
         val storedDevice = aDevice(
@@ -441,23 +445,99 @@ class RefreshDevicesServiceTest {
             provider = providerDeviceData.provider,
             status = DeviceStatus.PAIRED
         )
-        val expectedUpdatedDevice = storedDevice.copy(
-            name = providerDeviceData.name,
-            status = DeviceStatus.PAIRED,
-            model = providerDeviceData.model
-        )
         devicesRepository.givenDevice(storedDevice)
         every { provider.getAllDevices() } returns listOf(providerDeviceData).right()
-        devicesRepository.givenUpdateFails()
+        devicesRepository.givenUpdateFails(storedDevice.uuid)
 
         // When
         val result = sut.execute().shouldBeRight()
 
         // Then
-        withClue("updatedDevices should still contain the device even when update fails") {
-            result.updatedDevices.shouldContainExactly(expectedUpdatedDevice)
+        withClue("updatedDevices should not contain a device whose update failed") {
+            result.updatedDevices.shouldBeEmpty()
         }
         result.newDevices.shouldBeEmpty()
         result.detachedDevices.shouldBeEmpty()
+    }
+
+    @Test
+    fun `execute() logs the uuid and the failure of each update that fails`() {
+        // Given
+        val failingUpdateData = aProviderDeviceData()
+        val succeedingUpdateData = aProviderDeviceData()
+        val failingUpdateDevice = aDevice(
+            providerId = failingUpdateData.deviceProviderId,
+            provider = failingUpdateData.provider,
+            status = DeviceStatus.PAIRED
+        )
+        val succeedingUpdateDevice = aDevice(
+            providerId = succeedingUpdateData.deviceProviderId,
+            provider = succeedingUpdateData.provider,
+            status = DeviceStatus.PAIRED
+        )
+        val failingDetachDevice = aDevice(status = DeviceStatus.PAIRED)
+        devicesRepository.givenDevice(failingUpdateDevice, succeedingUpdateDevice, failingDetachDevice)
+        every { provider.getAllDevices() } returns listOf(failingUpdateData, succeedingUpdateData).right()
+        devicesRepository.givenUpdateFails(failingUpdateDevice.uuid, failingDetachDevice.uuid)
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        val logger = LoggerFactory.getLogger(RefreshDevicesService::class.java) as Logger
+        logger.addAppender(appender)
+
+        // When
+        try {
+            sut.execute()
+        } finally {
+            logger.detachAppender(appender)
+        }
+
+        // Then
+        val warnings = appender.list.filter { it.level == Level.WARN }
+        listOf(failingUpdateDevice, failingDetachDevice).forEach { device ->
+            withClue("a failed update of ${device.uuid} should log one warning naming the uuid and the failure") {
+                warnings.count {
+                    it.formattedMessage.contains(device.uuid.toString()) &&
+                        it.formattedMessage.contains("DeviceRepositoryError")
+                } shouldBe 1
+            }
+        }
+        withClue("the service should log one warning per failed update and none for a successful one") {
+            warnings.size shouldBe 2
+        }
+    }
+
+    @Test
+    fun `execute() keeps updating the other devices when the update of one device fails`() {
+        // Given
+        val failingData = aProviderDeviceData()
+        val succeedingData = aProviderDeviceData()
+        val failingDevice = aDevice(
+            providerId = failingData.deviceProviderId,
+            provider = failingData.provider,
+            status = DeviceStatus.PAIRED
+        )
+        val succeedingDevice = aDevice(
+            providerId = succeedingData.deviceProviderId,
+            provider = succeedingData.provider,
+            status = DeviceStatus.PAIRED
+        )
+        val expectedUpdatedDevice = succeedingDevice.copy(
+            name = succeedingData.name,
+            status = DeviceStatus.PAIRED,
+            model = succeedingData.model
+        )
+        devicesRepository.givenDevice(failingDevice, succeedingDevice)
+        every { provider.getAllDevices() } returns listOf(failingData, succeedingData).right()
+        devicesRepository.givenUpdateFails(failingDevice.uuid)
+
+        // When
+        val result = sut.execute().shouldBeRight()
+
+        // Then
+        withClue("updatedDevices should contain only the device whose update succeeded") {
+            result.updatedDevices.shouldContainExactly(expectedUpdatedDevice)
+        }
+        withClue("the device after the failed update should still be updated in the repository") {
+            devicesRepository.storedDevice(succeedingDevice.uuid) shouldBe expectedUpdatedDevice
+        }
     }
 }

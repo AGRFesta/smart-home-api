@@ -78,13 +78,26 @@ class FakeDevicesRepositoryTest {
     @Test
     fun `update() Returns DeviceRepositoryError and keeps the stored device when updates fail`() {
         val device = aDevice(status = DeviceStatus.PAIRED).also { sut.givenDevice(it) }
-        sut.givenUpdateFails()
+        sut.givenUpdateFails(device.uuid)
 
         sut.update(device.uuid, device.name, DeviceStatus.DETACHED, device.model)
             .shouldBeLeft() shouldBe DeviceRepositoryError
 
         withClue("a failed update should leave the stored device unchanged") {
             sut.storedDevice(device.uuid) shouldBe device
+        }
+    }
+
+    @Test
+    fun `update() Updates a device whose update is not set to fail`() {
+        val failing = aDevice(status = DeviceStatus.PAIRED).also { sut.givenDevice(it) }
+        val device = aDevice(status = DeviceStatus.PAIRED).also { sut.givenDevice(it) }
+        sut.givenUpdateFails(failing.uuid)
+
+        sut.update(device.uuid, device.name, DeviceStatus.DETACHED, device.model).shouldBeRight()
+
+        withClue("only the devices given to givenUpdateFails should fail to update") {
+            sut.storedDevice(device.uuid) shouldBe device.copy(status = DeviceStatus.DETACHED)
         }
     }
 }

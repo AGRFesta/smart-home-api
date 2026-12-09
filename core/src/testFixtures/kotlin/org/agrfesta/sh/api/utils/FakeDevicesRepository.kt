@@ -23,14 +23,14 @@ import java.util.UUID
  * JDBC adapter: [create] of a stored uuid or provider identity returns [DeviceRepositoryError].
  * [givenReadFails] makes every later lookup return [DeviceRepositoryError];
  * [givenCreateFails] makes every later [create] of the given provider data return [DeviceRepositoryError]
- * and store nothing; [givenUpdateFails] makes every later [update] return [DeviceRepositoryError] and
- * change nothing.
+ * and store nothing; [givenUpdateFails] makes every later [update] of the given device ids return
+ * [DeviceRepositoryError] and change nothing.
  */
 class FakeDevicesRepository : DevicesRepository {
     private val store = linkedMapOf<UUID, Device>()
     private val failingCreations = mutableSetOf<ProviderDeviceData>()
+    private val failingUpdates = mutableSetOf<UUID>()
     private var readFails = false
-    private var updateFails = false
 
     /** Stores [devices] as they are, with no check of the uuid or of the provider identity. */
     fun givenDevice(vararg devices: Device) {
@@ -45,8 +45,9 @@ class FakeDevicesRepository : DevicesRepository {
         failingCreations += devices
     }
 
-    fun givenUpdateFails() {
-        updateFails = true
+    fun givenUpdateFails(deviceId: UUID, vararg otherDeviceIds: UUID) {
+        failingUpdates += deviceId
+        failingUpdates += otherDeviceIds
     }
 
     fun storedDevice(deviceId: UUID): Device? = store[deviceId]
@@ -97,7 +98,7 @@ class FakeDevicesRepository : DevicesRepository {
     ): Either<DeviceUpdateFailure, Unit> {
         val stored = store[deviceId]
         return when {
-            updateFails -> DeviceRepositoryError.left()
+            deviceId in failingUpdates -> DeviceRepositoryError.left()
             stored == null -> DeviceNotFound(missingDeviceId = deviceId).left()
             else -> store.set(deviceId, stored.copy(name = name, status = status, model = model)).right()
         }

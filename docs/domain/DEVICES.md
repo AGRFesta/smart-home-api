@@ -82,7 +82,9 @@ For each registered provider:
 | **Detached**  | Device in DB for that provider, absent from snapshot | Update status → `DETACHED` (keeps last known `model`) |
 
 The operation is **best-effort**: a failure on a single device (e.g. a DB insert error) does not abort
-the synchronization. The remaining devices are processed independently.
+the synchronization. The remaining devices are processed independently. A device whose creation or
+update fails is left out of the result, so the result lists only the devices that the repository
+stored. A failed update is logged with the device uuid and the failure.
 
 The persisted `model` is **always set** (`NOT NULL`): it is populated from the provider snapshot on
 every sync, for every device the provider reports (new and updated alike). Detached devices retain

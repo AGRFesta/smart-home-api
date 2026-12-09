@@ -42,6 +42,7 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-core") // runBlocking for property tests
     testImplementation(libs.mockk)
     testImplementation(libs.archunit.junit5)
+    testImplementation("ch.qos.logback:logback-classic") // ListAppender to assert on log events
 }
 
 pitest {
