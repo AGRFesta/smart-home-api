@@ -5,6 +5,7 @@ import org.agrfesta.sh.api.core.application.ports.inbounds.heating.SetHeatingStr
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
+import org.agrfesta.sh.api.core.domain.failures.HeatingStrategyStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.SetHeatingStrategyFailure
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.springframework.stereotype.Service
@@ -18,6 +19,7 @@ class SetHeatingStrategyService(
 
     override fun execute(strategy: SharedHeatingStrategy): Either<SetHeatingStrategyFailure, Unit> =
         heatingSettingsRepository.setStrategy(strategy)
+            .mapLeft { HeatingStrategyStorageFailure }
             .onRight {
                 homeStateRefreshPublisher.publish()
                 heatingEvaluationRequester.request()

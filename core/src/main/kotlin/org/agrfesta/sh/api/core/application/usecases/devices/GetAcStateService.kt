@@ -9,6 +9,7 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepos
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.domain.devices.AcState
 import org.agrfesta.sh.api.core.domain.failures.AcProviderFailure
+import org.agrfesta.sh.api.core.domain.failures.AcStateStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
 import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.GetAcStateFailure
@@ -27,7 +28,7 @@ class GetAcStateService(
             .mapLeft { failure ->
                 when (failure) {
                     is DeviceNotFound -> failure
-                    DeviceRepositoryError -> DeviceRepositoryError
+                    DeviceRepositoryError -> AcStateStorageFailure
                 }
             }
             .flatMap { device ->

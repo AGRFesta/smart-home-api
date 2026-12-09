@@ -13,7 +13,7 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefres
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.failures.DevicesUnavailable
-import org.agrfesta.sh.api.core.domain.failures.PropertyRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingEnabledStorageFailure
 import org.agrfesta.sh.api.core.domain.heating.SetHeatingEnabledReport
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
@@ -56,7 +56,7 @@ class SetHeatingEnabledServiceTest {
         val result = sut.execute(true)
 
         // Then
-        result.shouldBeLeft() shouldBe PropertyRepositoryError
+        result.shouldBeLeft() shouldBe HeatingEnabledStorageFailure
         verify(exactly = 0) { heatingEvaluationRequester.request() }
     }
 
@@ -99,7 +99,8 @@ class SetHeatingEnabledServiceTest {
         verify(exactly = 1) { homeStateRefreshPublisher.publish() }
     }
 
-    @Test fun `execute() returns PropertyRepositoryError, keeps the flag and does not publish when the save fails`() {
+    @Test
+    fun `execute() returns HeatingEnabledStorageFailure, keeps the flag and does not publish when the save fails`() {
         // Given
         heatingSettings.givenEnabled(true)
         heatingSettings.givenWriteFails()
@@ -108,7 +109,7 @@ class SetHeatingEnabledServiceTest {
         val result = sut.execute(false)
 
         // Then
-        result.shouldBeLeft() shouldBe PropertyRepositoryError
+        result.shouldBeLeft() shouldBe HeatingEnabledStorageFailure
         withClue("the heating flag should keep its previous value when the save fails") {
             heatingSettings.storedEnabled() shouldBe true
         }
@@ -161,7 +162,7 @@ class SetHeatingEnabledServiceTest {
         val result = sut.execute(false)
 
         // Then
-        result.shouldBeLeft() shouldBe PropertyRepositoryError
+        result.shouldBeLeft() shouldBe HeatingEnabledStorageFailure
         withClue("a heater should stay as it is when the heating flag still says enabled") {
             heater.commands shouldBe emptyList()
         }

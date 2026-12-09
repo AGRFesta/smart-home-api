@@ -19,7 +19,9 @@ import org.agrfesta.sh.api.core.application.readmodels.areas.IntervalView
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval.Companion.INTERVAL_TIME_FORMAT
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
+import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleDeletionStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRetrievalStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.OverlappingIntervals
 import org.agrfesta.sh.api.core.domain.failures.TemperatureSettingCreationFailure
 import org.agrfesta.sh.api.security.SecurityConfig
@@ -149,7 +151,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
     @Test fun `getHeatingSchedule() returns 500 when persistence fails`() {
         val areaId = UUID.randomUUID()
         every { getHeatingScheduleUseCase.execute(areaId) } returns
-            HeatingScheduleRepositoryError.left()
+            HeatingScheduleRetrievalStorageFailure.left()
 
         val responseBody: String = mockMvc.perform(
             get("/areas/$areaId/heating-schedule").authenticated()
@@ -478,7 +480,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
     @Test fun `deleteHeatingSchedule() returns 500 when persistence fails`() {
         val areaId = UUID.randomUUID()
         every { deleteHeatingScheduleUseCase.execute(areaId) } returns
-            HeatingScheduleRepositoryError.left()
+            HeatingScheduleDeletionStorageFailure.left()
 
         val responseBody: String = mockMvc.perform(
             delete("/areas/$areaId/heating-schedule").authenticated()

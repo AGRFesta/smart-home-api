@@ -15,8 +15,8 @@ import org.agrfesta.sh.api.core.domain.devices.AcMode
 import org.agrfesta.sh.api.core.domain.devices.AcPowerCommand
 import org.agrfesta.sh.api.core.domain.devices.AcSettingsUpdate
 import org.agrfesta.sh.api.core.domain.failures.AcProviderFailure
+import org.agrfesta.sh.api.core.domain.failures.AcSettingsStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
-import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.InvalidAcSetting
 import org.agrfesta.sh.api.core.domain.failures.NotAnAirConditioner
 import org.agrfesta.sh.api.security.SecurityConfig
@@ -253,7 +253,7 @@ class AirConditionerPatchControllerMvcSliceTest(
     @Test fun `setAcSettings() returns 500 when the repository fails`() {
         // Given
         val deviceId = UUID.randomUUID()
-        every { setAcSettingsUseCase.execute(deviceId, any()) } returns DeviceRepositoryError.left()
+        every { setAcSettingsUseCase.execute(deviceId, any()) } returns AcSettingsStorageFailure.left()
 
         // When
         val responseBody = mockMvc.perform(

@@ -18,9 +18,9 @@ import org.agrfesta.sh.api.core.domain.devices.AcSettingsUpdate
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.failures.AcProviderFailure
 import org.agrfesta.sh.api.core.domain.failures.AcSettingRejected
+import org.agrfesta.sh.api.core.domain.failures.AcSettingsStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.ActuatorOperationFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
-import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.InvalidAcSetting
 import org.agrfesta.sh.api.core.domain.failures.NotAnAirConditioner
 import org.agrfesta.sh.api.domain.aDevice
@@ -64,7 +64,7 @@ class SetAcSettingsServiceTest {
     }
 
     @Test
-    fun `execute() returns DeviceRepositoryError when the device lookup hits a database error`() {
+    fun `execute() returns AcSettingsStorageFailure when the device lookup hits a database error`() {
         // Given
         val deviceId = UUID.randomUUID()
         devicesRepository.givenDevice(aDevice(uuid = deviceId, provider = Provider.HON))
@@ -75,7 +75,7 @@ class SetAcSettingsServiceTest {
         val result = sut.execute(deviceId, anUpdate).shouldBeLeft()
 
         // Then
-        result.shouldBeInstanceOf<DeviceRepositoryError>()
+        result.shouldBeInstanceOf<AcSettingsStorageFailure>()
     }
 
     @Test

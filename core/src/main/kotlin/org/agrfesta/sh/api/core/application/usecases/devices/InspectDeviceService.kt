@@ -7,6 +7,7 @@ import org.agrfesta.sh.api.core.application.ports.inbounds.devices.InspectDevice
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Inspectable
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
+import org.agrfesta.sh.api.core.domain.failures.DeviceInspectionStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
 import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.DevicesProviderError
@@ -27,7 +28,7 @@ class InspectDeviceService(
             .mapLeft { failure ->
                 when (failure) {
                     is DeviceNotFound -> failure
-                    DeviceRepositoryError -> DeviceRepositoryError
+                    DeviceRepositoryError -> DeviceInspectionStorageFailure
                 }
             }
             .flatMap { device ->

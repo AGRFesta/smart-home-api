@@ -9,7 +9,7 @@ import org.agrfesta.sh.api.core.application.readmodels.areas.HeatingScheduleView
 import org.agrfesta.sh.api.core.domain.failures.AreaFetchFailure
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
-import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRetrievalStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.TemperatureSettingRetrievalFailure
 import org.springframework.stereotype.Service
 import java.util.UUID
@@ -24,18 +24,20 @@ class GetHeatingScheduleService(
         areasRepository.getAreaById(areaId)
             .mapLeft { it.toRetrievalFailure() }
             .flatMap { _ ->
-                temperatureSettingsRepository.findAreaSetting(areaId).map { setting ->
-                    setting?.let {
-                        HeatingScheduleView.from(
-                            defaultTemperature = it.defaultTemperature,
-                            intervals = it.temperatureSchedule
-                        )
+                temperatureSettingsRepository.findAreaSetting(areaId)
+                    .mapLeft { HeatingScheduleRetrievalStorageFailure }
+                    .map { setting ->
+                        setting?.let {
+                            HeatingScheduleView.from(
+                                defaultTemperature = it.defaultTemperature,
+                                intervals = it.temperatureSchedule
+                            )
+                        }
                     }
-                }
             }
 
     private fun AreaFetchFailure.toRetrievalFailure(): TemperatureSettingRetrievalFailure = when (this) {
         is AreaNotFound -> this
-        AreaRepositoryError -> HeatingScheduleRepositoryError
+        AreaRepositoryError -> HeatingScheduleRetrievalStorageFailure
     }
 }

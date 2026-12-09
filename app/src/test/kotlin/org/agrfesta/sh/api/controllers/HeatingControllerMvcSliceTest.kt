@@ -13,7 +13,8 @@ import io.mockk.verify
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.SetHeatingEnabledUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.SetHeatingStrategyUseCase
 import org.agrfesta.sh.api.core.domain.failures.DevicesUnavailable
-import org.agrfesta.sh.api.core.domain.failures.PropertyRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingEnabledStorageFailure
+import org.agrfesta.sh.api.core.domain.failures.HeatingStrategyStorageFailure
 import org.agrfesta.sh.api.core.domain.heating.SetHeatingEnabledReport
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.COMFORT
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.ECONOMY
@@ -138,7 +139,7 @@ class HeatingControllerMvcSliceTest(
 
     @Test fun `setHeatingEnabled() returns 500 when the flag cannot be saved`() {
         // Given
-        every { setHeatingEnabledUseCase.execute(false) } returns PropertyRepositoryError.left()
+        every { setHeatingEnabledUseCase.execute(false) } returns HeatingEnabledStorageFailure.left()
 
         // When
         val responseBody = putEnabled("""{ "enabled": false }""")
@@ -283,7 +284,7 @@ class HeatingControllerMvcSliceTest(
 
     @Test fun `setHeatingStrategy() returns 500 when the strategy cannot be saved`() {
         // Given
-        every { setHeatingStrategyUseCase.execute(COMFORT) } returns PropertyRepositoryError.left()
+        every { setHeatingStrategyUseCase.execute(COMFORT) } returns HeatingStrategyStorageFailure.left()
 
         // When
         val responseBody = putStrategy("""{ "strategy": "COMFORT" }""")
