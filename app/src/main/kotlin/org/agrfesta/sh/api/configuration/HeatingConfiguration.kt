@@ -1,6 +1,6 @@
 package org.agrfesta.sh.api.configuration
 
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.PropertyRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
 import org.agrfesta.sh.api.core.application.usecases.heating.HeatingStrategySelector
 import org.agrfesta.sh.api.core.domain.commons.Percentage
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
@@ -16,6 +16,6 @@ class HeatingConfiguration(
 ) {
 
     @Bean
-    fun heatingStrategySelector(propertyRepository: PropertyRepository): HeatingStrategySelector =
-        HeatingStrategySelector(defaultStrategy, Percentage(economyPercentage), propertyRepository)
+    fun heatingStrategySelector(heatingSettingsRepository: HeatingSettingsRepository): HeatingStrategySelector =
+        HeatingStrategySelector(defaultStrategy, Percentage(economyPercentage), heatingSettingsRepository)
 }

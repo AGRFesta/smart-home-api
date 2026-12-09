@@ -5,7 +5,10 @@ package org.agrfesta.sh.api.core.domain.failures
  */
 sealed interface EvaluateHeatingStateFailure
 
-/** The `heating.enabled` flag could not be read: it is unknown whether heating should be driven. */
+/**
+ * Whether heating is enabled could not be read from the heating settings: it is unknown whether heating
+ * should be driven.
+ */
 data object HeatingFlagUnavailable : EvaluateHeatingStateFailure
 
 /** The device registry could not be fetched: no heater can be resolved. */

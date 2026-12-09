@@ -14,8 +14,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.alerts.AlertsReposit
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.sensors.SensorsCurrentReadingsRepository
-import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
-import org.agrfesta.sh.api.core.application.usecases.heating.HeatingStrategySelector.Companion.HEATING_STRATEGY_KEY
 import org.agrfesta.sh.api.core.domain.alerts.AlertTarget
 import org.agrfesta.sh.api.core.domain.alerts.AlertType
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
@@ -103,8 +101,8 @@ class HomeIntegrationTest(
     }
 
     @Test fun `getHome() reflects heating properties stored in PostgreSQL`() {
-        propertyRepository.upsert(HEATING_ENABLED_KEY, "true")
-        propertyRepository.upsert(HEATING_STRATEGY_KEY, "COMFORT")
+        propertyRepository.upsert("heating.enabled", "true")
+        propertyRepository.upsert("heating.strategy", "COMFORT")
 
         val json = given()
             .authenticated()
@@ -129,7 +127,7 @@ class HomeIntegrationTest(
     // /// getHomeStream ////////////////////////////////////////////////////////////////////////////////////////////////
 
     @Test fun `getHomeStream() sends an initial event and pushes a new one after a configuration change`() {
-        propertyRepository.upsert(HEATING_ENABLED_KEY, "false")
+        propertyRepository.upsert("heating.enabled", "false")
         val dataEvents = LinkedBlockingQueue<String>()
         val client = HttpClient.newHttpClient()
         val streamRequest = HttpRequest.newBuilder()

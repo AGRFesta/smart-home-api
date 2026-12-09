@@ -167,13 +167,10 @@ only, hence healthy.
 (`application/ports/inbounds/{alerts,areas,devices,diagnostics,heating,home,notifications,sensors,settings}`),
 their service implementations (`application/usecases/<subdomain>/`, same-named subpackage as the
 interface each service implements) and the outbound ports (`application/ports/outbounds/...`)
-follow the same partition — with two asymmetries on the outbound side: four cross-cutting ports
-(`Cache`, `RandomGenerator`, `TimeProvider`, `UnitOfWork`) stay loose at the top level, and there
-is no `heating` subpackage. Only the inbound side bans loose top-level interfaces. This makes the
-subdomains explicit bounded contexts inside the monolith and is the near-zero-cost precursor of a
-possible future extraction; ArchUnit enforces the domain dependency matrix, and a rule pairing
-each use case package with its subdomain is a possible follow-up. Known debt for that rule:
-`usecases/home` reads the heating property keys from the companions of `usecases/heating` service
-classes (`EvaluateHeatingStateService.HEATING_ENABLED_KEY`,
-`HeatingStrategySelector.HEATING_STRATEGY_KEY`) — a cross-subdomain service→service dependency to
-relocate (or explicitly exempt) before that rule lands.
+follow the same partition, including a `heating` subpackage (`HeatingEvaluationRequester`,
+`HeatingSettingsRepository`). One asymmetry remains on the outbound side: four cross-cutting ports
+(`Cache`, `RandomGenerator`, `TimeProvider`, `UnitOfWork`) stay loose at the top level. Only the
+inbound side bans loose top-level interfaces. This makes the subdomains explicit bounded contexts
+inside the monolith and is the near-zero-cost precursor of a possible future extraction; ArchUnit
+enforces the domain dependency matrix, and a rule pairing each use case package with its
+subdomain is a possible follow-up.

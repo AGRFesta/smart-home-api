@@ -11,7 +11,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevic
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
-import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
@@ -23,7 +22,7 @@ import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
 import org.agrfesta.sh.api.utils.FakeAreasRepository
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
-import org.agrfesta.sh.api.utils.FakePropertyRepository
+import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
@@ -35,7 +34,7 @@ import kotlin.concurrent.thread
 
 /** A change made while a heating evaluation is in progress takes effect with the evaluation it requests. */
 class HeatingChangeDuringEvaluationTest {
-    private val propertyRepository = FakePropertyRepository()
+    private val heatingSettings = FakeHeatingSettingsRepository()
     private val devicesRepository = FakeDevicesRepository()
     private val factory: ProviderDevicesFactory = mockk {
         every { provider } returns Provider.SWITCHBOT
@@ -56,7 +55,7 @@ class HeatingChangeDuringEvaluationTest {
         areasWithDevicesRepository,
         temperatureSettingsRepository,
         strategySelector,
-        propertyRepository,
+        heatingSettings,
         timeProvider,
         HeatingActuationLock()
     )
@@ -75,7 +74,7 @@ class HeatingChangeDuringEvaluationTest {
 
     @Test fun `a target raised while an evaluation sends OFF leaves the heater ON`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
+        heatingSettings.givenEnabled(true)
         val areaId = UUID.randomUUID()
         val heater = givenHeaterInArea(areaId, current = Temperature.of("20"))
         temperatureSettingsRepository.givenSetting(

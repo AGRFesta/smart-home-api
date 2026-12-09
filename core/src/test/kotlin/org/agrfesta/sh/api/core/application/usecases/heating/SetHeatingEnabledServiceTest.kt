@@ -10,7 +10,6 @@ import io.mockk.verify
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
-import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.failures.DevicesUnavailable
@@ -18,11 +17,11 @@ import org.agrfesta.sh.api.core.domain.failures.PropertyRepositoryError
 import org.agrfesta.sh.api.core.domain.heating.SetHeatingEnabledReport
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
-import org.agrfesta.sh.api.utils.FakePropertyRepository
+import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.junit.jupiter.api.Test
 
 class SetHeatingEnabledServiceTest {
-    private val propertyRepository = FakePropertyRepository()
+    private val heatingSettings = FakeHeatingSettingsRepository()
     private val homeStateRefreshPublisher: HomeStateRefreshPublisher = mockk(relaxUnitFun = true)
     private val devicesRepository = FakeDevicesRepository()
     private val factory: ProviderDevicesFactory = mockk {
@@ -30,7 +29,7 @@ class SetHeatingEnabledServiceTest {
     }
     private val heatingEvaluationRequester: HeatingEvaluationRequester = mockk(relaxUnitFun = true)
     private val sut = SetHeatingEnabledService(
-        propertyRepository,
+        heatingSettings,
         homeStateRefreshPublisher,
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         HeatingActuationLock(),
@@ -39,7 +38,7 @@ class SetHeatingEnabledServiceTest {
 
     @Test fun `execute() requests a heating evaluation after enabling heating`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
+        heatingSettings.givenEnabled(false)
 
         // When
         sut.execute(true)
@@ -50,8 +49,8 @@ class SetHeatingEnabledServiceTest {
 
     @Test fun `execute() requests no heating evaluation when enabling heating cannot be saved`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
-        propertyRepository.givenUpsertFails()
+        heatingSettings.givenEnabled(false)
+        heatingSettings.givenWriteFails()
 
         // When
         val result = sut.execute(true)
@@ -61,37 +60,37 @@ class SetHeatingEnabledServiceTest {
         verify(exactly = 0) { heatingEvaluationRequester.request() }
     }
 
-    @Test fun `execute() saves heating_enabled as true when heating is enabled`() {
+    @Test fun `execute() saves the heating flag as enabled when heating is enabled`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
+        heatingSettings.givenEnabled(false)
 
         // When
         val result = sut.execute(true)
 
         // Then
         result.shouldBeRight()
-        withClue("heating.enabled should be saved as \"true\"") {
-            propertyRepository.storedValue(HEATING_ENABLED_KEY) shouldBe "true"
+        withClue("the heating flag should be saved as enabled") {
+            heatingSettings.storedEnabled() shouldBe true
         }
     }
 
-    @Test fun `execute() saves heating_enabled as false when heating is disabled`() {
+    @Test fun `execute() saves the heating flag as disabled when heating is disabled`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
+        heatingSettings.givenEnabled(true)
 
         // When
         val result = sut.execute(false)
 
         // Then
         result.shouldBeRight()
-        withClue("heating.enabled should be saved as \"false\"") {
-            propertyRepository.storedValue(HEATING_ENABLED_KEY) shouldBe "false"
+        withClue("the heating flag should be saved as disabled") {
+            heatingSettings.storedEnabled() shouldBe false
         }
     }
 
     @Test fun `execute() publishes exactly one home state refresh after saving the flag`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
+        heatingSettings.givenEnabled(false)
 
         // When
         sut.execute(true)
@@ -102,16 +101,16 @@ class SetHeatingEnabledServiceTest {
 
     @Test fun `execute() returns PropertyRepositoryError, keeps the flag and does not publish when the save fails`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
-        propertyRepository.givenUpsertFails()
+        heatingSettings.givenEnabled(true)
+        heatingSettings.givenWriteFails()
 
         // When
         val result = sut.execute(false)
 
         // Then
         result.shouldBeLeft() shouldBe PropertyRepositoryError
-        withClue("heating.enabled should keep its previous value when the save fails") {
-            propertyRepository.storedValue(HEATING_ENABLED_KEY) shouldBe "true"
+        withClue("the heating flag should keep its previous value when the save fails") {
+            heatingSettings.storedEnabled() shouldBe true
         }
         withClue("connected clients should receive no update when nothing changed") {
             verify(exactly = 0) { homeStateRefreshPublisher.publish() }
@@ -120,7 +119,7 @@ class SetHeatingEnabledServiceTest {
 
     @Test fun `execute() sends OFF once to every registered heater when heating is disabled`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
+        heatingSettings.givenEnabled(true)
         val h1 = givenRegisteredHeater()
         val h2 = givenRegisteredHeater()
 
@@ -129,8 +128,8 @@ class SetHeatingEnabledServiceTest {
 
         // Then
         result.shouldBeRight() shouldBe SetHeatingEnabledReport(failedHeaters = emptySet())
-        withClue("heating.enabled should be saved as \"false\" before the heaters are turned off") {
-            propertyRepository.storedValue(HEATING_ENABLED_KEY) shouldBe "false"
+        withClue("the heating flag should be saved as disabled before the heaters are turned off") {
+            heatingSettings.storedEnabled() shouldBe false
         }
         withClue("every registered heater should receive exactly one OFF") {
             h1.commands shouldBe listOf(HeaterCommandSent.OFF)
@@ -140,7 +139,7 @@ class SetHeatingEnabledServiceTest {
 
     @Test fun `execute() sends no command to the heaters when heating is enabled`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
+        heatingSettings.givenEnabled(false)
         val heater = givenRegisteredHeater()
 
         // When
@@ -154,8 +153,8 @@ class SetHeatingEnabledServiceTest {
 
     @Test fun `execute() sends no command to the heaters when the flag cannot be saved`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
-        propertyRepository.givenUpsertFails()
+        heatingSettings.givenEnabled(true)
+        heatingSettings.givenWriteFails()
         val heater = givenRegisteredHeater()
 
         // When
@@ -163,14 +162,14 @@ class SetHeatingEnabledServiceTest {
 
         // Then
         result.shouldBeLeft() shouldBe PropertyRepositoryError
-        withClue("a heater should stay as it is when heating.enabled still says true") {
+        withClue("a heater should stay as it is when the heating flag still says enabled") {
             heater.commands shouldBe emptyList()
         }
     }
 
     @Test fun `execute() turns off the other heaters and reports the heater whose OFF fails`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
+        heatingSettings.givenEnabled(true)
         val h1 = givenRegisteredHeater()
         val h2 = givenRegisteredHeater()
         h2.givenOffFails()
@@ -189,7 +188,7 @@ class SetHeatingEnabledServiceTest {
 
     @Test fun `execute() turns off the other heaters and reports the heater whose OFF throws`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
+        heatingSettings.givenEnabled(true)
         val h1 = givenRegisteredHeater()
         val h2 = givenRegisteredHeater()
         h2.givenOffThrows()
@@ -208,7 +207,7 @@ class SetHeatingEnabledServiceTest {
 
     @Test fun `execute() sends OFF again to every heater, also to one already off, when heating is disabled again`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
+        heatingSettings.givenEnabled(false)
         val h1 = givenRegisteredHeater(status = ActuatorStatus.OFF)
         val h2 = givenRegisteredHeater(status = ActuatorStatus.ON)
 
@@ -225,7 +224,7 @@ class SetHeatingEnabledServiceTest {
 
     @Test fun `execute() keeps the flag saved and returns DevicesUnavailable when the devices cannot be read`() {
         // Given
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
+        heatingSettings.givenEnabled(true)
         val heater = givenRegisteredHeater()
         devicesRepository.givenReadFails()
 
@@ -236,8 +235,8 @@ class SetHeatingEnabledServiceTest {
         withClue("the result should say that the heaters were not turned off") {
             result.shouldBeLeft() shouldBe DevicesUnavailable
         }
-        withClue("heating.enabled should stay saved as \"false\"") {
-            propertyRepository.storedValue(HEATING_ENABLED_KEY) shouldBe "false"
+        withClue("the heating flag should stay saved as disabled") {
+            heatingSettings.storedEnabled() shouldBe false
         }
         withClue("connected clients should receive the saved flag") {
             verify(exactly = 1) { homeStateRefreshPublisher.publish() }

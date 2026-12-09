@@ -3,7 +3,6 @@ package org.agrfesta.sh.api.core.application.usecases.heating
 import io.kotest.assertions.throwables.shouldNotThrowAny
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
-import org.agrfesta.sh.api.core.application.usecases.heating.HeatingStrategySelector.Companion.HEATING_STRATEGY_KEY
 import org.agrfesta.sh.api.core.domain.commons.Percentage
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
@@ -11,17 +10,17 @@ import org.agrfesta.sh.api.core.domain.heating.HeatableAreaSnapshot
 import org.agrfesta.sh.api.core.domain.heating.HeaterCommand
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.COMFORT
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.ECONOMY
-import org.agrfesta.sh.api.utils.FakePropertyRepository
+import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.junit.jupiter.api.Test
 import java.util.UUID
 
 class HeatingStrategySelectorTest {
-    private val propertyRepository = FakePropertyRepository()
+    private val heatingSettings = FakeHeatingSettingsRepository()
 
     private val sut = HeatingStrategySelector(
         defaultStrategy = ECONOMY,
         economyThreshold = Percentage.of("0.5"),
-        propertyRepository = propertyRepository
+        heatingSettingsRepository = heatingSettings
     )
 
     /**
@@ -37,7 +36,7 @@ class HeatingStrategySelectorTest {
     @Test
     fun `select() returns the comfort decision when the configured strategy is COMFORT`() {
         // Given
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
+        heatingSettings.givenStrategy(COMFORT)
 
         // When
         val decide = sut.select()
@@ -51,7 +50,7 @@ class HeatingStrategySelectorTest {
     @Test
     fun `select() returns the economy decision when the configured strategy is ECONOMY`() {
         // Given
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, ECONOMY.name)
+        heatingSettings.givenStrategy(ECONOMY)
 
         // When
         val decide = sut.select()
@@ -63,68 +62,28 @@ class HeatingStrategySelectorTest {
     }
 
     @Test
-    fun `select() resolves the configured strategy ignoring case`() {
-        // Given
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name.lowercase())
-
-        // When
-        val decide = sut.select()
-
-        // Then
-        withClue("'comfort' resolves to COMFORT -> comfort decider; one area demands heat -> heater ON") {
-            decide(discriminatingAreas) shouldBe HeaterCommand.ON
-        }
-    }
-
-    @Test
-    fun `select() resolves the configured strategy ignoring surrounding whitespace`() {
-        // Given
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, "  comfort  ")
-
-        // When
-        val decide = sut.select()
-
-        // Then
-        withClue("'  comfort  ' trims to COMFORT -> comfort decider -> heater ON") {
-            decide(discriminatingAreas) shouldBe HeaterCommand.ON
-        }
-    }
-
-    @Test
-    fun `select() falls back to the default strategy when the configured value is invalid`() {
+    fun `select() falls back to the default strategy when no valid strategy is stored`() {
         // Given — default is ECONOMY
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, "not-a-strategy")
+        withClue("the repository should hold no strategy") {
+            heatingSettings.storedStrategy() shouldBe null
+        }
 
         // When / Then
-        val decide = shouldNotThrowAny { sut.select() } // must fall back, not blow up on an unknown name
-        withClue("invalid value -> default ECONOMY decider; demand ratio 1/3 < threshold 0.5 -> heater OFF") {
+        val decide = shouldNotThrowAny { sut.select() } // missing strategy must fall back, not blow up
+        withClue("missing strategy -> default ECONOMY decider; demand ratio 1/3 < threshold 0.5 -> heater OFF") {
             decide(discriminatingAreas) shouldBe HeaterCommand.OFF
         }
     }
 
     @Test
-    fun `select() falls back to the default strategy when the entry is missing`() {
+    fun `select() falls back to the default strategy when the strategy read fails`() {
         // Given — default is ECONOMY
-        withClue("the repository should hold no HEATING_STRATEGY_KEY entry") {
-            propertyRepository.storedValue(HEATING_STRATEGY_KEY) shouldBe null
-        }
+        heatingSettings.givenStrategy(COMFORT)
+        heatingSettings.givenReadFails()
 
         // When / Then
-        val decide = shouldNotThrowAny { sut.select() } // missing entry must fall back, not blow up
-        withClue("missing entry -> default ECONOMY decider; demand ratio 1/3 < threshold 0.5 -> heater OFF") {
-            decide(discriminatingAreas) shouldBe HeaterCommand.OFF
-        }
-    }
-
-    @Test
-    fun `select() falls back to the default strategy when the property fetch fails`() {
-        // Given — default is ECONOMY
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, COMFORT.name)
-        propertyRepository.givenReadFails()
-
-        // When / Then
-        val decide = shouldNotThrowAny { sut.select() } // fetch error must fall back, not blow up
-        withClue("fetch error -> default ECONOMY decider; demand ratio 1/3 < threshold 0.5 -> heater OFF") {
+        val decide = shouldNotThrowAny { sut.select() } // read error must fall back, not blow up
+        withClue("read error -> default ECONOMY decider; demand ratio 1/3 < threshold 0.5 -> heater OFF") {
             decide(discriminatingAreas) shouldBe HeaterCommand.OFF
         }
     }

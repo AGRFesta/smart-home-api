@@ -16,8 +16,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.Cache
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.ActuatorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
-import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
-import org.agrfesta.sh.api.core.application.usecases.heating.HeatingStrategySelector.Companion.HEATING_STRATEGY_KEY
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
@@ -53,7 +51,7 @@ class HeatingIntegrationTest(
 
     @Test fun `setHeatingEnabled() enables heating, pushes a stream update and is reflected by GET home`() {
         // Given
-        propertyRepository.upsert(HEATING_ENABLED_KEY, "false")
+        propertyRepository.upsert("heating.enabled", "false")
 
         // When / Then
         assertSwitchIsSavedPushedAndReflected(enabled = true)
@@ -61,7 +59,7 @@ class HeatingIntegrationTest(
 
     @Test fun `setHeatingEnabled() disables heating, pushes a stream update and is reflected by GET home`() {
         // Given
-        propertyRepository.upsert(HEATING_ENABLED_KEY, "true")
+        propertyRepository.upsert("heating.enabled", "true")
 
         // When / Then
         assertSwitchIsSavedPushedAndReflected(enabled = false)
@@ -72,7 +70,7 @@ class HeatingIntegrationTest(
         netatmoClientAsserter.clear()
         cache.set(NETATMO_ACCESS_TOKEN_CACHE_KEY, aRandomUniqueString())
         netatmoClientAsserter.givenSetStatusResponse(aJsonNode(), times = 2)
-        propertyRepository.upsert(HEATING_ENABLED_KEY, "true")
+        propertyRepository.upsert("heating.enabled", "true")
         val livingRoom = anArea()
         areasRepository.save(livingRoom)
         val assigned = randomGenerator.uuid()
@@ -105,7 +103,7 @@ class HeatingIntegrationTest(
 
     @Test fun `setHeatingStrategy() sets COMFORT, pushes a stream update and is reflected by GET home`() {
         // Given
-        propertyRepository.upsert(HEATING_STRATEGY_KEY, "ECONOMY")
+        propertyRepository.upsert("heating.strategy", "ECONOMY")
 
         // When / Then
         assertStrategyIsSavedPushedAndReflected(strategy = COMFORT)
@@ -113,7 +111,7 @@ class HeatingIntegrationTest(
 
     @Test fun `setHeatingStrategy() sets ECONOMY, pushes a stream update and is reflected by GET home`() {
         // Given
-        propertyRepository.upsert(HEATING_STRATEGY_KEY, "COMFORT")
+        propertyRepository.upsert("heating.strategy", "COMFORT")
 
         // When / Then
         assertStrategyIsSavedPushedAndReflected(strategy = ECONOMY)
@@ -134,7 +132,7 @@ class HeatingIntegrationTest(
         }
 
         withClue("heating.enabled should be saved in PostgreSQL") {
-            propertyRepository.findEntry(HEATING_ENABLED_KEY).shouldNotBeNull().value shouldBe enabled.toString()
+            propertyRepository.findEntry("heating.enabled").shouldNotBeNull().value shouldBe enabled.toString()
         }
         withClue("GET /home should report the saved flag as heatingActive") {
             getHome().getBoolean("globalState.heatingActive.value") shouldBe enabled
@@ -154,7 +152,7 @@ class HeatingIntegrationTest(
         }
 
         withClue("heating.strategy should be saved in PostgreSQL") {
-            propertyRepository.findEntry(HEATING_STRATEGY_KEY).shouldNotBeNull().value shouldBe strategy.name
+            propertyRepository.findEntry("heating.strategy").shouldNotBeNull().value shouldBe strategy.name
         }
         withClue("GET /home should report the saved strategy") {
             getHome().getString("globalState.strategy.value") shouldBe strategy.name

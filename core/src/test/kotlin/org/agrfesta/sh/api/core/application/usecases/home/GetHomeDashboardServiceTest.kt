@@ -15,8 +15,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevicesRepository
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldFailure
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldSuccess
-import org.agrfesta.sh.api.core.application.usecases.heating.EvaluateHeatingStateService.Companion.HEATING_ENABLED_KEY
-import org.agrfesta.sh.api.core.application.usecases.heating.HeatingStrategySelector.Companion.HEATING_STRATEGY_KEY
 import org.agrfesta.sh.api.core.domain.alerts.AlertLifecycle
 import org.agrfesta.sh.api.core.domain.alerts.AlertStatus
 import org.agrfesta.sh.api.core.domain.alerts.AlertTarget
@@ -35,7 +33,7 @@ import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
 import org.agrfesta.sh.api.utils.FakeAlertsRepository
 import org.agrfesta.sh.api.utils.FakeAreasRepository
-import org.agrfesta.sh.api.utils.FakePropertyRepository
+import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.agrfesta.sh.api.utils.FakeSensorsCurrentReadingsRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aRandomTemperature
@@ -53,7 +51,7 @@ import java.time.LocalTime
 import java.util.UUID
 
 class GetHomeDashboardServiceTest {
-    private val propertyRepository = FakePropertyRepository()
+    private val heatingSettings = FakeHeatingSettingsRepository()
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
     private val sensorsCurrentReadingsRepository = FakeSensorsCurrentReadingsRepository()
 
@@ -67,7 +65,7 @@ class GetHomeDashboardServiceTest {
     private val aDay = LocalDate.of(2026, 12, 7)
 
     private val sut = GetHomeDashboardService(
-        propertyRepository,
+        heatingSettings,
         areasWithDevicesRepository,
         sensorsCurrentReadingsRepository,
         temperatureSettingsRepository,
@@ -82,38 +80,30 @@ class GetHomeDashboardServiceTest {
 
     // heatingActive ///////////////////////////////////////////////////////////////////////////////////////////////////
 
-    @Test fun `execute() heatingActive is true when heating_enabled property is true`() {
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
+    @Test fun `execute() heatingActive is true when heating is enabled`() {
+        heatingSettings.givenEnabled(true)
 
         val result = sut.execute().shouldBeRight()
 
         withClue("heatingActive") { result.globalState.heatingActive shouldBe FieldSuccess(true) }
     }
 
-    @Test fun `execute() heatingActive is true when heating_enabled property is TRUE (case insensitive)`() {
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "TRUE")
-
-        val result = sut.execute().shouldBeRight()
-
-        withClue("heatingActive") { result.globalState.heatingActive shouldBe FieldSuccess(true) }
-    }
-
-    @Test fun `execute() heatingActive is false when heating_enabled property is false`() {
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
+    @Test fun `execute() heatingActive is false when heating is disabled`() {
+        heatingSettings.givenEnabled(false)
 
         val result = sut.execute().shouldBeRight()
 
         withClue("heatingActive") { result.globalState.heatingActive shouldBe FieldSuccess(false) }
     }
 
-    @Test fun `execute() heatingActive is false when heating_enabled property is absent`() {
+    @Test fun `execute() heatingActive is false when the heating flag was never written`() {
         val result = sut.execute().shouldBeRight()
 
         withClue("heatingActive") { result.globalState.heatingActive shouldBe FieldSuccess(false) }
     }
 
-    @Test fun `execute() heatingActive is a field failure when heating_enabled lookup fails`() {
-        propertyRepository.givenReadFails()
+    @Test fun `execute() heatingActive is a field failure when the heating flag lookup fails`() {
+        heatingSettings.givenReadFails()
 
         val result = sut.execute().shouldBeRight()
 
@@ -124,48 +114,30 @@ class GetHomeDashboardServiceTest {
 
     // strategy ////////////////////////////////////////////////////////////////////////////////////////////////////////
 
-    @Test fun `execute() strategy is ECONOMY when heating_strategy property is ECONOMY`() {
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, "ECONOMY")
+    @Test fun `execute() strategy is ECONOMY when the stored strategy is ECONOMY`() {
+        heatingSettings.givenStrategy(SharedHeatingStrategy.ECONOMY)
 
         val result = sut.execute().shouldBeRight()
 
         withClue("strategy") { result.globalState.strategy shouldBe FieldSuccess(SharedHeatingStrategy.ECONOMY) }
     }
 
-    @Test fun `execute() strategy is COMFORT when heating_strategy property is comfort (case insensitive)`() {
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, "comfort")
+    @Test fun `execute() strategy is COMFORT when the stored strategy is COMFORT`() {
+        heatingSettings.givenStrategy(SharedHeatingStrategy.COMFORT)
 
         val result = sut.execute().shouldBeRight()
 
         withClue("strategy") { result.globalState.strategy shouldBe FieldSuccess(SharedHeatingStrategy.COMFORT) }
     }
 
-    @Test fun `execute() strategy is COMFORT when heating_strategy property has surrounding spaces`() {
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, "  comfort  ")
-
-        val result = sut.execute().shouldBeRight()
-
-        withClue("strategy should ignore the spaces around the saved name") {
-            result.globalState.strategy shouldBe FieldSuccess(SharedHeatingStrategy.COMFORT)
-        }
-    }
-
-    @Test fun `execute() strategy is null when heating_strategy property is absent`() {
+    @Test fun `execute() strategy is null when no valid strategy is stored`() {
         val result = sut.execute().shouldBeRight()
 
         withClue("strategy") { result.globalState.strategy shouldBe FieldSuccess(null) }
     }
 
-    @Test fun `execute() strategy is null when heating_strategy property has an unrecognized value`() {
-        propertyRepository.givenProperty(HEATING_STRATEGY_KEY, "UNKNOWN")
-
-        val result = sut.execute().shouldBeRight()
-
-        withClue("strategy") { result.globalState.strategy shouldBe FieldSuccess(null) }
-    }
-
-    @Test fun `execute() strategy is a field failure when heating_strategy lookup fails`() {
-        propertyRepository.givenReadFails()
+    @Test fun `execute() strategy is a field failure when the strategy lookup fails`() {
+        heatingSettings.givenReadFails()
 
         val result = sut.execute().shouldBeRight()
 
@@ -425,7 +397,7 @@ class GetHomeDashboardServiceTest {
 
     @Test fun `execute() area heating targetTemperature is the scheduled target when heating is enabled`() {
         val scheduled = givenAnAreaWithAScheduledTargetAtTheCurrentTime()
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "true")
+        heatingSettings.givenEnabled(true)
 
         val result = sut.execute().shouldBeRight()
 
@@ -438,7 +410,7 @@ class GetHomeDashboardServiceTest {
 
     @Test fun `execute() area heating targetTemperature is the scheduled target when heating is disabled`() {
         val scheduled = givenAnAreaWithAScheduledTargetAtTheCurrentTime()
-        propertyRepository.givenProperty(HEATING_ENABLED_KEY, "false")
+        heatingSettings.givenEnabled(false)
 
         val result = sut.execute().shouldBeRight()
 
@@ -452,7 +424,7 @@ class GetHomeDashboardServiceTest {
     @Test
     fun `execute() area heating targetTemperature is the scheduled target when the heating flag cannot be read`() {
         val scheduled = givenAnAreaWithAScheduledTargetAtTheCurrentTime()
-        propertyRepository.givenReadFails()
+        heatingSettings.givenReadFails()
 
         val result = sut.execute().shouldBeRight()
 
