@@ -11,8 +11,13 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
+import org.agrfesta.sh.api.core.application.devices.DeviceModelCatalog
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevicesRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Heater
+import org.agrfesta.sh.api.core.application.ports.outbounds.devices.OnOffActuator
+import org.agrfesta.sh.api.core.application.ports.outbounds.devices.SharedHeater
+import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldFailure
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldSuccess
 import org.agrfesta.sh.api.core.domain.alerts.AlertLifecycle
@@ -21,10 +26,13 @@ import org.agrfesta.sh.api.core.domain.alerts.AlertTarget
 import org.agrfesta.sh.api.core.domain.alerts.AlertType
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.commons.average
+import org.agrfesta.sh.api.core.domain.devices.DeviceModel
+import org.agrfesta.sh.api.core.domain.devices.DeviceStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.DashboardRepositoryError
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
+import org.agrfesta.sh.api.domain.aDevicePrototype
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anActuator
@@ -38,6 +46,7 @@ import org.agrfesta.sh.api.utils.FakeSensorsCurrentReadingsRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aRandomTemperature
 import org.agrfesta.test.mothers.aRandomThermoHygroData
+import org.agrfesta.test.mothers.aRandomUniqueString
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
@@ -64,14 +73,34 @@ class GetHomeDashboardServiceTest {
     /** The date of the current moment, where the day of the week is not the subject: the intervals hold every day. */
     private val aDay = LocalDate.of(2026, 12, 7)
 
+    /** A model that the catalog maps to a [Heater] driver. */
+    private val heaterModel = DeviceModel(aRandomUniqueString())
+
+    /** A model that the catalog maps to a [SharedHeater] driver. */
+    private val sharedHeaterModel = DeviceModel(aRandomUniqueString())
+
+    /** A model that the catalog maps to an actuator driver that is not a [Heater], as an air conditioner. */
+    private val nonHeaterActuatorModel = DeviceModel(aRandomUniqueString())
+    private val catalog = DeviceModelCatalog(
+        listOf(
+            aDevicePrototype(model = heaterModel, driverType = Heater::class),
+            aDevicePrototype(model = sharedHeaterModel, driverType = SharedHeater::class),
+            aDevicePrototype(model = nonHeaterActuatorModel, driverType = OnOffActuator::class)
+        )
+    )
+
     private val sut = GetHomeDashboardService(
         heatingSettings,
         areasWithDevicesRepository,
         sensorsCurrentReadingsRepository,
         temperatureSettingsRepository,
         timeProvider,
-        alertsRepository
+        alertsRepository,
+        catalog
     )
+
+    /** An actuator whose model the catalog maps to a [Heater] driver. */
+    private fun aHeater() = anActuator(model = heaterModel)
 
     init {
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns emptyList<Nothing>().right()
@@ -299,7 +328,7 @@ class GetHomeDashboardServiceTest {
     // heating — targetTemperature /////////////////////////////////////////////////////////////////////////////////////
 
     @Test fun `execute() area heating targetTemperature is null when no temperature setting exists for the area`() {
-        val area = anAreaWithDevicesView()
+        val area = anAreaWithDevicesView(actuators = listOf(aHeater()))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
 
         val result = sut.execute().shouldBeRight()
@@ -313,7 +342,7 @@ class GetHomeDashboardServiceTest {
 
     @Test
     fun `execute() area heating targetTemperature is the default temperature when no interval matches`() {
-        val area = anAreaWithDevicesView()
+        val area = anAreaWithDevicesView(actuators = listOf(aHeater()))
         val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = emptySet())
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
         temperatureSettingsRepository.givenSetting(setting)
@@ -329,7 +358,7 @@ class GetHomeDashboardServiceTest {
     }
 
     @Test fun `execute() area heating targetTemperature is the interval temperature when a matching interval exists`() {
-        val area = anAreaWithDevicesView()
+        val area = anAreaWithDevicesView(actuators = listOf(aHeater()))
         val intervalTemp = aRandomTemperature()
         val interval = aTemperatureInterval(
             temperature = intervalTemp,
@@ -353,7 +382,7 @@ class GetHomeDashboardServiceTest {
     @Test
     fun `execute() area heating targetTemperature is the default temperature on a day the interval does not declare`() {
         // Given
-        val area = anAreaWithDevicesView()
+        val area = anAreaWithDevicesView(actuators = listOf(aHeater()))
         val workingDaysInterval = aTemperatureInterval(
             temperature = Temperature.of("21.0"),
             startTime = LocalTime.of(7, 0),
@@ -382,7 +411,7 @@ class GetHomeDashboardServiceTest {
     }
 
     @Test fun `execute() area heating targetTemperature is a FieldFailure when temperature settings lookup fails`() {
-        val area = anAreaWithDevicesView()
+        val area = anAreaWithDevicesView(actuators = listOf(aHeater()))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
         temperatureSettingsRepository.givenReadFails()
 
@@ -435,12 +464,140 @@ class GetHomeDashboardServiceTest {
         }
     }
 
+    @Test fun `execute() area heating targetTemperature is null when the area has no actuator`() {
+        // Given
+        val area = anAreaWithDevicesView(actuators = emptyList())
+        givenAScheduledTargetAtTheCurrentTime(area)
+
+        // When
+        val result = sut.execute().shouldBeRight()
+
+        // Then
+        withClue("targetTemperature should be null for an area without a heater, even with a temperature setting") {
+            result.areas.shouldNotBeEmpty().first()
+                .measurements.heating.shouldNotBeNull()
+                .targetTemperature shouldBe FieldSuccess(null)
+        }
+    }
+
+    @Test
+    fun `execute() area heating targetTemperature is null when the only actuator has a model unknown to the catalog`() {
+        // Given
+        val unknownModelActuator = anActuator(model = DeviceModel(aRandomUniqueString()))
+        val area = anAreaWithDevicesView(actuators = listOf(unknownModelActuator))
+        givenAScheduledTargetAtTheCurrentTime(area)
+
+        // When
+        val result = sut.execute().shouldBeRight()
+
+        // Then
+        withClue("targetTemperature should be null when the catalog does not know the model of the only actuator") {
+            result.areas.shouldNotBeEmpty().first()
+                .measurements.heating.shouldNotBeNull()
+                .targetTemperature shouldBe FieldSuccess(null)
+        }
+    }
+
+    @Test
+    fun `execute() area heating targetTemperature is null when the only actuator has a driver that is not a heater`() {
+        // Given
+        val nonHeaterActuator = anActuator(model = nonHeaterActuatorModel)
+        val area = anAreaWithDevicesView(actuators = listOf(nonHeaterActuator))
+        givenAScheduledTargetAtTheCurrentTime(area)
+
+        // When
+        val result = sut.execute().shouldBeRight()
+
+        // Then
+        withClue("targetTemperature should be null when the only actuator of the area is not a heater") {
+            result.areas.shouldNotBeEmpty().first()
+                .measurements.heating.shouldNotBeNull()
+                .targetTemperature shouldBe FieldSuccess(null)
+        }
+    }
+
+    @Test fun `execute() area heating targetTemperature is the scheduled target when the heater is a shared heater`() {
+        // Given
+        val sharedHeater = anActuator(model = sharedHeaterModel)
+        val area = anAreaWithDevicesView(actuators = listOf(sharedHeater))
+        val scheduled = givenAScheduledTargetAtTheCurrentTime(area)
+
+        // When
+        val result = sut.execute().shouldBeRight()
+
+        // Then
+        withClue("targetTemperature should be the scheduled target when the heater of the area is a shared heater") {
+            result.areas.shouldNotBeEmpty().first()
+                .measurements.heating.shouldNotBeNull()
+                .targetTemperature shouldBe FieldSuccess(scheduled)
+        }
+    }
+
+    @Test
+    fun `execute() area heating targetTemperature is the scheduled target when a heater sits beside a non heater`() {
+        // Given
+        val nonHeaterActuator = anActuator(model = nonHeaterActuatorModel)
+        val area = anAreaWithDevicesView(actuators = listOf(nonHeaterActuator, aHeater()))
+        val scheduled = givenAScheduledTargetAtTheCurrentTime(area)
+
+        // When
+        val result = sut.execute().shouldBeRight()
+
+        // Then
+        withClue("targetTemperature should be the scheduled target when at least one actuator is a heater") {
+            result.areas.shouldNotBeEmpty().first()
+                .measurements.heating.shouldNotBeNull()
+                .targetTemperature shouldBe FieldSuccess(scheduled)
+        }
+    }
+
+    @Test fun `execute() area heating targetTemperature is the scheduled target when the heater is detached`() {
+        // Given
+        val detachedHeater = anActuator(model = heaterModel, status = DeviceStatus.DETACHED)
+        val area = anAreaWithDevicesView(actuators = listOf(detachedHeater))
+        val scheduled = givenAScheduledTargetAtTheCurrentTime(area)
+
+        // When
+        val result = sut.execute().shouldBeRight()
+
+        // Then
+        withClue("targetTemperature should ignore the status of the heater") {
+            result.areas.shouldNotBeEmpty().first()
+                .measurements.heating.shouldNotBeNull()
+                .targetTemperature shouldBe FieldSuccess(scheduled)
+        }
+    }
+
+    @Test
+    fun `execute() area heating targetTemperature is null when the area has no heater and the setting lookup fails`() {
+        // Given
+        val area = anAreaWithDevicesView(actuators = emptyList())
+        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
+        temperatureSettingsRepository.givenReadFails()
+
+        // When
+        val result = sut.execute().shouldBeRight()
+
+        // Then
+        withClue("targetTemperature should be null without a heater, the setting of the area is not read") {
+            result.areas.shouldNotBeEmpty().first()
+                .measurements.heating.shouldNotBeNull()
+                .targetTemperature shouldBe FieldSuccess(null)
+        }
+    }
+
     /**
-     * One area whose schedule sets 21.0 from 17:00 to 22:00, read at 18:00.
+     * One area with a heater, whose schedule sets 21.0 from 17:00 to 22:00, read at 18:00.
      * Returns the scheduled target.
      */
-    private fun givenAnAreaWithAScheduledTargetAtTheCurrentTime(): Temperature {
-        val area = anAreaWithDevicesView()
+    private fun givenAnAreaWithAScheduledTargetAtTheCurrentTime(): Temperature =
+        givenAScheduledTargetAtTheCurrentTime(anAreaWithDevicesView(actuators = listOf(aHeater())))
+
+    /**
+     * [area] as the only area, whose schedule sets 21.0 from 17:00 to 22:00, read at 18:00.
+     * Returns the scheduled target.
+     */
+    private fun givenAScheduledTargetAtTheCurrentTime(area: AreaWithDevicesView): Temperature {
         val scheduled = Temperature.of("21.0")
         val interval = aTemperatureInterval(
             temperature = scheduled,
