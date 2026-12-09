@@ -14,8 +14,8 @@ import org.agrfesta.sh.api.core.domain.devices.AcMode
 import org.agrfesta.sh.api.core.domain.devices.AcState
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.failures.AcProviderFailure
+import org.agrfesta.sh.api.core.domain.failures.AcStateStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
-import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.NotAnAirConditioner
 import org.agrfesta.sh.api.security.SecurityConfig
 import org.hamcrest.CoreMatchers.nullValue
@@ -131,7 +131,7 @@ class AirConditionerGetControllerMvcSliceTest(
     @Test fun `getAcState() returns 500 when the repository fails`() {
         // Given
         val deviceId = UUID.randomUUID()
-        every { getAcStateUseCase.execute(deviceId) } returns DeviceRepositoryError.left()
+        every { getAcStateUseCase.execute(deviceId) } returns AcStateStorageFailure.left()
 
         // When
         val responseBody = mockMvc.perform(get("/devices/{uuid}/air-conditioner", deviceId).authenticated())

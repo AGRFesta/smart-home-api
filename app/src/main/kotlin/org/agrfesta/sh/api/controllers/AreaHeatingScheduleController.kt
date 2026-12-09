@@ -7,7 +7,9 @@ import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval.Companion.INTERVAL_TIME_FORMAT
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
+import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleDeletionStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRetrievalStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.OverlappingIntervals
 import org.springframework.http.HttpStatus.BAD_REQUEST
 import org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR
@@ -52,7 +54,7 @@ class AreaHeatingScheduleController(
                 when (failure) {
                     is AreaNotFound -> status(NOT_FOUND)
                         .body(MessageResponse("Area with id '$areaId' is missing!"))
-                    HeatingScheduleRepositoryError -> status(INTERNAL_SERVER_ERROR)
+                    HeatingScheduleRetrievalStorageFailure -> status(INTERNAL_SERVER_ERROR)
                         .body(MessageResponse("Internal server error while retrieving heating schedule."))
                 }
             },
@@ -72,7 +74,7 @@ class AreaHeatingScheduleController(
                 when (failure) {
                     is AreaNotFound -> status(NOT_FOUND)
                         .body(MessageResponse("Area with id '$areaId' is missing!"))
-                    HeatingScheduleRepositoryError -> status(INTERNAL_SERVER_ERROR)
+                    HeatingScheduleDeletionStorageFailure -> status(INTERNAL_SERVER_ERROR)
                         .body(MessageResponse("Internal server error while deleting heating schedule."))
                 }
             },

@@ -7,7 +7,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
-import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRetrievalStorageFailure
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anArea
 import org.agrfesta.sh.api.utils.FakeAreasRepository
@@ -40,14 +40,27 @@ class GetHeatingScheduleServiceTest {
     }
 
     @Test
-    fun `execute() returns HeatingScheduleRepositoryError when findAreaSetting fails`() {
+    fun `execute() returns HeatingScheduleRetrievalStorageFailure when findAreaSetting fails`() {
         val areaId = UUID.randomUUID()
         areasRepository.givenArea(anArea(uuid = areaId))
         temperatureSettingsRepository.givenReadFails()
 
         sut.execute(areaId)
             .shouldBeLeft()
-            .shouldBe(HeatingScheduleRepositoryError)
+            .shouldBe(HeatingScheduleRetrievalStorageFailure)
+    }
+
+    @Test
+    fun `execute() returns HeatingScheduleRetrievalStorageFailure when area fetch fails with AreaRepositoryError`() {
+        val areaId = UUID.randomUUID()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        areasRepository.givenReadFails()
+
+        withClue("a failed area fetch should become the retrieval storage failure of the use case") {
+            sut.execute(areaId)
+                .shouldBeLeft()
+                .shouldBe(HeatingScheduleRetrievalStorageFailure)
+        }
     }
 
     @Test

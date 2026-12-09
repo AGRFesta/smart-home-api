@@ -26,9 +26,9 @@ import org.agrfesta.sh.api.core.domain.alerts.AlertType
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.commons.ThermoHygroData
 import org.agrfesta.sh.api.core.domain.commons.average
-import org.agrfesta.sh.api.core.domain.failures.DashboardRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.GetAlertsFailure
 import org.agrfesta.sh.api.core.domain.failures.GetHomeDashboardFailure
+import org.agrfesta.sh.api.core.domain.failures.HomeDashboardStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.ReadingsLookupFailure
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.springframework.stereotype.Service
@@ -52,7 +52,7 @@ class GetHomeDashboardService(
         val currentTime = timeProvider.currentLocalDateTime()
         val heatingActive = resolveHeatingActive()
         return areasWithDevicesRepository.getAllAreasWithDevices()
-            .mapLeft { DashboardRepositoryError }
+            .mapLeft { HomeDashboardStorageFailure }
             .map { areas ->
                 val openAlerts = alertsRepository.getAlerts(AlertStatus.OPEN)
                 HomeDashboardView(

@@ -8,7 +8,7 @@ import io.mockk.mockk
 import io.mockk.verify
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
-import org.agrfesta.sh.api.core.domain.failures.PropertyRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingStrategyStorageFailure
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.COMFORT
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.ECONOMY
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
@@ -44,7 +44,7 @@ class SetHeatingStrategyServiceTest {
         val result = sut.execute(COMFORT)
 
         // Then
-        result.shouldBeLeft() shouldBe PropertyRepositoryError
+        result.shouldBeLeft() shouldBe HeatingStrategyStorageFailure
         verify(exactly = 0) { heatingEvaluationRequester.request() }
     }
 
@@ -87,7 +87,7 @@ class SetHeatingStrategyServiceTest {
         verify { homeStateRefreshPublisher.publish() }
     }
 
-    @Test fun `execute() returns PropertyRepositoryError and keeps the strategy when the save fails`() {
+    @Test fun `execute() returns HeatingStrategyStorageFailure and keeps the strategy when the save fails`() {
         // Given
         heatingSettings.givenStrategy(ECONOMY)
         heatingSettings.givenWriteFails()
@@ -96,7 +96,7 @@ class SetHeatingStrategyServiceTest {
         val result = sut.execute(COMFORT)
 
         // Then
-        result.shouldBeLeft() shouldBe PropertyRepositoryError
+        result.shouldBeLeft() shouldBe HeatingStrategyStorageFailure
         withClue("the heating strategy should keep its previous value when the save fails") {
             heatingSettings.storedStrategy() shouldBe ECONOMY
         }

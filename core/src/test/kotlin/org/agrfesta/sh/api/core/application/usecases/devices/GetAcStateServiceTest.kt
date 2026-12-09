@@ -19,9 +19,9 @@ import org.agrfesta.sh.api.core.domain.devices.AcState
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.failures.AcProviderFailure
+import org.agrfesta.sh.api.core.domain.failures.AcStateStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.ActuatorOperationFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
-import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.NotAnAirConditioner
 import org.agrfesta.sh.api.domain.aDevice
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
@@ -71,7 +71,7 @@ class GetAcStateServiceTest {
     }
 
     @Test
-    fun `execute() returns DeviceRepositoryError when the device lookup hits a database error`() {
+    fun `execute() returns AcStateStorageFailure when the device lookup hits a database error`() {
         // Given
         val deviceId = UUID.randomUUID()
         devicesRepository.givenDevice(aDevice(uuid = deviceId, provider = Provider.HON))
@@ -82,7 +82,7 @@ class GetAcStateServiceTest {
         val result = sut.execute(deviceId).shouldBeLeft()
 
         // Then
-        result.shouldBeInstanceOf<DeviceRepositoryError>()
+        result.shouldBeInstanceOf<AcStateStorageFailure>()
     }
 
     @Test

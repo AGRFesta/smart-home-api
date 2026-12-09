@@ -10,6 +10,7 @@ import org.agrfesta.sh.api.core.domain.devices.DeviceFeature
 import org.agrfesta.sh.api.core.domain.devices.DeviceStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.devices.RefreshDevicesResult
+import org.agrfesta.sh.api.core.domain.failures.DeviceInspectionStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
 import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.DiagnosticsNotSupported
@@ -69,7 +70,7 @@ class DevicesController(
             is Either.Right -> ok().contentType(MediaType.APPLICATION_JSON).body(result.value)
             is Either.Left -> when (val failure = result.value) {
                 is DeviceNotFound -> notFound().build()
-                DeviceRepositoryError -> internalServerError()
+                DeviceInspectionStorageFailure -> internalServerError()
                     .body(MessageResponse("Unable to retrieve device '$uuid'!"))
                 DiagnosticsNotSupported -> status(HttpStatus.NOT_IMPLEMENTED)
                     .body(MessageResponse("Diagnostics is not available for device '$uuid'!"))

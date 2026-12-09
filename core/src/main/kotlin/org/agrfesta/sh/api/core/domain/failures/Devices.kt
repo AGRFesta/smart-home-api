@@ -33,10 +33,16 @@ data object DeviceRepositoryError :
     DeviceCreationFailure,
     DeviceUpdateFailure,
     GetDevicesFailure,
-    GetDeviceFailure,
-    InspectDeviceFailure,
-    GetAcStateFailure,
-    SetAcSettingsFailure
+    GetDeviceFailure
+
+/** The device to inspect could not be read from storage. */
+data object DeviceInspectionStorageFailure : InspectDeviceFailure
+
+/** The air conditioner whose state is requested could not be read from storage. */
+data object AcStateStorageFailure : GetAcStateFailure
+
+/** The air conditioner whose settings are changed could not be read from storage. */
+data object AcSettingsStorageFailure : SetAcSettingsFailure
 
 /** No diagnostics implementation is registered for the device's provider. */
 data object DiagnosticsNotSupported : InspectDeviceFailure

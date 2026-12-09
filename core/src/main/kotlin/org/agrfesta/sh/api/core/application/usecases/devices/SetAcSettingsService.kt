@@ -10,6 +10,7 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevi
 import org.agrfesta.sh.api.core.domain.devices.AcSettingsUpdate
 import org.agrfesta.sh.api.core.domain.failures.AcProviderFailure
 import org.agrfesta.sh.api.core.domain.failures.AcSettingRejected
+import org.agrfesta.sh.api.core.domain.failures.AcSettingsStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
 import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.InvalidAcSetting
@@ -29,7 +30,7 @@ class SetAcSettingsService(
             .mapLeft { failure ->
                 when (failure) {
                     is DeviceNotFound -> failure
-                    DeviceRepositoryError -> DeviceRepositoryError
+                    DeviceRepositoryError -> AcSettingsStorageFailure
                 }
             }
             .flatMap { device ->

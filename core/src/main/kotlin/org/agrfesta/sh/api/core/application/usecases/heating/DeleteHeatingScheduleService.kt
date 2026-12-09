@@ -10,7 +10,7 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.settings.Temperature
 import org.agrfesta.sh.api.core.domain.failures.AreaFetchFailure
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
-import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleDeletionStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.TemperatureSettingDeletionFailure
 import org.springframework.stereotype.Service
 import java.util.UUID
@@ -26,7 +26,10 @@ class DeleteHeatingScheduleService(
     override fun execute(areaId: UUID): Either<TemperatureSettingDeletionFailure, Unit> =
         areasRepository.getAreaById(areaId)
             .mapLeft { it.toDeletionFailure() }
-            .flatMap { _ -> temperatureSettingsRepository.deleteAreaSetting(areaId) }
+            .flatMap { _ ->
+                temperatureSettingsRepository.deleteAreaSetting(areaId)
+                    .mapLeft { HeatingScheduleDeletionStorageFailure }
+            }
             .onRight {
                 homeStateRefreshPublisher.publish()
                 heatingEvaluationRequester.request()
@@ -34,6 +37,6 @@ class DeleteHeatingScheduleService(
 
     private fun AreaFetchFailure.toDeletionFailure(): TemperatureSettingDeletionFailure = when (this) {
         is AreaNotFound -> this
-        AreaRepositoryError -> HeatingScheduleRepositoryError
+        AreaRepositoryError -> HeatingScheduleDeletionStorageFailure
     }
 }

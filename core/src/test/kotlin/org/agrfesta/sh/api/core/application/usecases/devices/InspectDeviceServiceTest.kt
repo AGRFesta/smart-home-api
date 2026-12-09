@@ -12,8 +12,8 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DeviceDriver
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Inspectable
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.domain.devices.Provider
+import org.agrfesta.sh.api.core.domain.failures.DeviceInspectionStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
-import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.DevicesProviderError
 import org.agrfesta.sh.api.core.domain.failures.DiagnosticsNotSupported
 import org.agrfesta.sh.api.core.domain.failures.DiagnosticsProviderFailure
@@ -123,7 +123,7 @@ class InspectDeviceServiceTest {
     }
 
     @Test
-    fun `execute() returns DeviceRepositoryError when the device lookup hits a database error`() {
+    fun `execute() returns DeviceInspectionStorageFailure when the device lookup hits a database error`() {
         // Given
         val deviceId = UUID.randomUUID()
         devicesRepository.givenDevice(aDevice(uuid = deviceId, provider = Provider.SWITCHBOT))
@@ -134,6 +134,6 @@ class InspectDeviceServiceTest {
         val result = sut.execute(deviceId).shouldBeLeft()
 
         // Then
-        result.shouldBeInstanceOf<DeviceRepositoryError>()
+        result.shouldBeInstanceOf<DeviceInspectionStorageFailure>()
     }
 }

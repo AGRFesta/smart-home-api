@@ -7,6 +7,7 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Heater
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
+import org.agrfesta.sh.api.core.domain.failures.HeatingEnabledStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.SetHeatingEnabledFailure
 import org.agrfesta.sh.api.core.domain.heating.SetHeatingEnabledReport
 import org.agrfesta.sh.api.utils.LoggerDelegate
@@ -28,6 +29,7 @@ class SetHeatingEnabledService(
         heatingActuationLock.withLock {
             either {
                 heatingSettingsRepository.setEnabled(enabled)
+                    .mapLeft { HeatingEnabledStorageFailure }
                     .onRight { homeStateRefreshPublisher.publish() }
                     .bind()
                 val failedHeaters = if (enabled) {

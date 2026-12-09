@@ -30,7 +30,7 @@ import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.core.domain.devices.DeviceStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
-import org.agrfesta.sh.api.core.domain.failures.DashboardRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HomeDashboardStorageFailure
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.agrfesta.sh.api.domain.aDevicePrototype
 import org.agrfesta.sh.api.domain.aSensor
@@ -182,7 +182,7 @@ class GetHomeDashboardServiceTest {
 
         val result = sut.execute().shouldBeLeft()
 
-        result shouldBe DashboardRepositoryError
+        result shouldBe HomeDashboardStorageFailure
     }
 
     @Test fun `execute() areas is empty when no areas exist`() {

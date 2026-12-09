@@ -11,8 +11,9 @@ import org.agrfesta.sh.api.core.domain.devices.AcSettingsUpdate
 import org.agrfesta.sh.api.core.domain.devices.AcState
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.failures.AcProviderFailure
+import org.agrfesta.sh.api.core.domain.failures.AcSettingsStorageFailure
+import org.agrfesta.sh.api.core.domain.failures.AcStateStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
-import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.InvalidAcSetting
 import org.agrfesta.sh.api.core.domain.failures.NotAnAirConditioner
 import org.springframework.http.HttpStatus
@@ -54,7 +55,7 @@ class AirConditionerController(
             is Either.Right -> noContent().build()
             is Either.Left -> when (val failure = result.value) {
                 is DeviceNotFound -> notFound().build()
-                DeviceRepositoryError -> internalServerError()
+                AcSettingsStorageFailure -> internalServerError()
                     .body(MessageResponse("Unable to retrieve device '$uuid'!"))
                 NotAnAirConditioner -> conflictNotAnAc(uuid)
                 is InvalidAcSetting -> status(HttpStatus.BAD_REQUEST)
@@ -70,7 +71,7 @@ class AirConditionerController(
             is Either.Right -> ok(result.value.toResponse())
             is Either.Left -> when (val failure = result.value) {
                 is DeviceNotFound -> notFound().build()
-                DeviceRepositoryError -> internalServerError()
+                AcStateStorageFailure -> internalServerError()
                     .body(MessageResponse("Unable to retrieve device '$uuid'!"))
                 NotAnAirConditioner -> conflictNotAnAc(uuid)
                 is AcProviderFailure -> badGateway(failure.message, uuid)

@@ -11,7 +11,7 @@ import io.mockk.verify
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
-import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleDeletionStorageFailure
 import org.agrfesta.sh.api.domain.anArea
 import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.sh.api.utils.FakeAreasRepository
@@ -58,7 +58,7 @@ class DeleteHeatingScheduleServiceTest {
         val result = sut.execute(areaId)
 
         // Then
-        result.shouldBeLeft().shouldBe(HeatingScheduleRepositoryError)
+        result.shouldBeLeft().shouldBe(HeatingScheduleDeletionStorageFailure)
         verify(exactly = 0) { heatingEvaluationRequester.request() }
     }
 
@@ -77,7 +77,7 @@ class DeleteHeatingScheduleServiceTest {
     }
 
     @Test
-    fun `execute() returns HeatingScheduleRepositoryError when area fetch fails with AreaRepositoryError`() {
+    fun `execute() returns HeatingScheduleDeletionStorageFailure when area fetch fails with AreaRepositoryError`() {
         val areaId = UUID.randomUUID()
         areasRepository.givenArea(anArea(uuid = areaId))
         areasRepository.givenReadFails()
@@ -85,7 +85,7 @@ class DeleteHeatingScheduleServiceTest {
 
         sut.execute(areaId)
             .shouldBeLeft()
-            .shouldBe(HeatingScheduleRepositoryError)
+            .shouldBe(HeatingScheduleDeletionStorageFailure)
 
         withClue("a failed area fetch should leave the stored setting in place") {
             temperatureSettingsRepository.storedSetting(areaId).shouldNotBeNull()
@@ -93,14 +93,14 @@ class DeleteHeatingScheduleServiceTest {
     }
 
     @Test
-    fun `execute() returns HeatingScheduleRepositoryError when deleteAreaSetting fails`() {
+    fun `execute() returns HeatingScheduleDeletionStorageFailure when deleteAreaSetting fails`() {
         val areaId = UUID.randomUUID()
         areasRepository.givenArea(anArea(uuid = areaId))
         temperatureSettingsRepository.givenWriteFails()
 
         sut.execute(areaId)
             .shouldBeLeft()
-            .shouldBe(HeatingScheduleRepositoryError)
+            .shouldBe(HeatingScheduleDeletionStorageFailure)
     }
 
     @Test

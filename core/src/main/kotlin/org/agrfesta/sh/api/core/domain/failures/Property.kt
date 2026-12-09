@@ -8,6 +8,4 @@ data object PropertyNotFound : GetPropertyFailure
 
 data object PropertyRepositoryError :
     GetPropertyFailure,
-    FindPropertyFailure,
-    SetHeatingEnabledFailure,
-    SetHeatingStrategyFailure
+    FindPropertyFailure

@@ -8,7 +8,10 @@ sealed interface TemperatureSettingDeletionFailure
 
 sealed interface TemperatureSettingRetrievalFailure
 
-data object HeatingScheduleRepositoryError :
-    TemperatureSettingCreationFailure,
-    TemperatureSettingDeletionFailure,
-    TemperatureSettingRetrievalFailure
+/** The area or its heating schedule could not be read from storage. */
+data object HeatingScheduleRetrievalStorageFailure : TemperatureSettingRetrievalFailure
+
+/** The area could not be read from storage, or its heating schedule could not be deleted. */
+data object HeatingScheduleDeletionStorageFailure : TemperatureSettingDeletionFailure
+
+data object HeatingScheduleRepositoryError : TemperatureSettingCreationFailure

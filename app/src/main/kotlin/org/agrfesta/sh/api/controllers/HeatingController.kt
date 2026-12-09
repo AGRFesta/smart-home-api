@@ -7,7 +7,8 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.SetHeatingEnabledUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.SetHeatingStrategyUseCase
 import org.agrfesta.sh.api.core.domain.failures.DevicesUnavailable
-import org.agrfesta.sh.api.core.domain.failures.PropertyRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingEnabledStorageFailure
+import org.agrfesta.sh.api.core.domain.failures.HeatingStrategyStorageFailure
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
@@ -40,7 +41,7 @@ class HeatingController(
         return setHeatingEnabledUseCase.execute(enabled).fold(
             ifLeft = { failure ->
                 when (failure) {
-                    PropertyRepositoryError -> internalServerError()
+                    HeatingEnabledStorageFailure -> internalServerError()
                         .body(MessageResponse("Unable to save the heating.enabled flag"))
                     DevicesUnavailable -> internalServerError().body(
                         MessageResponse("Heating disabled, but the heaters were not turned off: repeat the request")
@@ -72,7 +73,7 @@ class HeatingController(
         return setHeatingStrategyUseCase.execute(strategy).fold(
             ifLeft = { failure ->
                 when (failure) {
-                    PropertyRepositoryError -> internalServerError()
+                    HeatingStrategyStorageFailure -> internalServerError()
                         .body(MessageResponse("Unable to save the heating strategy"))
                 }
             },

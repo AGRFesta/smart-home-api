@@ -11,8 +11,8 @@ import org.agrfesta.sh.api.core.application.ports.inbounds.devices.GetDeviceUseC
 import org.agrfesta.sh.api.core.application.ports.inbounds.devices.GetDevicesUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.devices.InspectDeviceUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.devices.RefreshDevicesUseCase
+import org.agrfesta.sh.api.core.domain.failures.DeviceInspectionStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
-import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.DiagnosticsNotSupported
 import org.agrfesta.sh.api.core.domain.failures.DiagnosticsProviderFailure
 import org.agrfesta.sh.api.security.SecurityConfig
@@ -104,7 +104,7 @@ class DevicesDiagnosticsControllerMvcSliceTest(
     @Test fun `diagnostics() returns 500 when the repository fails`() {
         // Given
         val deviceId = UUID.randomUUID()
-        every { inspectDeviceUseCase.execute(deviceId) } returns DeviceRepositoryError.left()
+        every { inspectDeviceUseCase.execute(deviceId) } returns DeviceInspectionStorageFailure.left()
 
         // When
         val responseBody = mockMvc.perform(get("/devices/{uuid}/diagnostics", deviceId).authenticated())
