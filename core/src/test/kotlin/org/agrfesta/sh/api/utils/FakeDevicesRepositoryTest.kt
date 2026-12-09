@@ -80,7 +80,8 @@ class FakeDevicesRepositoryTest {
         val device = aDevice(status = DeviceStatus.PAIRED).also { sut.givenDevice(it) }
         sut.givenUpdateFails()
 
-        sut.update(device.copy(status = DeviceStatus.DETACHED)).shouldBeLeft() shouldBe DeviceRepositoryError
+        sut.update(device.uuid, device.name, DeviceStatus.DETACHED, device.model)
+            .shouldBeLeft() shouldBe DeviceRepositoryError
 
         withClue("a failed update should leave the stored device unchanged") {
             sut.storedDevice(device.uuid) shouldBe device

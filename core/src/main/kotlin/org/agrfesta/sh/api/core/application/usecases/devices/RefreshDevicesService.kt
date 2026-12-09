@@ -44,13 +44,13 @@ class RefreshDevicesService(
             devices.find { it.deviceProviderId == pd.deviceProviderId && it.provider == pd.provider }
                 ?.copy(name = pd.name, status = DeviceStatus.PAIRED, model = pd.model)
         }
-        updatedDevices.forEach { devicesRepository.update(it) }
+        updatedDevices.forEach { devicesRepository.update(it.uuid, it.name, it.status, it.model) }
         val detachedDevices = devices
             .filter { d ->
                 providerDevices.none { it.deviceProviderId == d.deviceProviderId && it.provider == d.provider }
             }
             .map { it.copy(status = DeviceStatus.DETACHED) }
-        detachedDevices.forEach { devicesRepository.update(it) }
+        detachedDevices.forEach { devicesRepository.update(it.uuid, it.name, it.status, it.model) }
         return RefreshDevicesResult(
             newDevices = newDevices,
             updatedDevices = updatedDevices,

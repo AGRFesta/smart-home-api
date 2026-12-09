@@ -5,6 +5,7 @@ import arrow.core.left
 import arrow.core.right
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.domain.devices.Device
+import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.core.domain.devices.DeviceStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.devices.ProviderDeviceData
@@ -88,9 +89,17 @@ class FakeDevicesRepository : DevicesRepository {
     private fun Device.hasProviderIdentityOf(data: ProviderDeviceData) =
         provider == data.provider && deviceProviderId == data.deviceProviderId
 
-    override fun update(device: Device): Either<DeviceUpdateFailure, Unit> = when {
-        updateFails -> DeviceRepositoryError.left()
-        device.uuid !in store -> DeviceNotFound(missingDeviceId = device.uuid).left()
-        else -> store.set(device.uuid, device).right()
+    override fun update(
+        deviceId: UUID,
+        name: String,
+        status: DeviceStatus,
+        model: DeviceModel
+    ): Either<DeviceUpdateFailure, Unit> {
+        val stored = store[deviceId]
+        return when {
+            updateFails -> DeviceRepositoryError.left()
+            stored == null -> DeviceNotFound(missingDeviceId = deviceId).left()
+            else -> store.set(deviceId, stored.copy(name = name, status = status, model = model)).right()
+        }
     }
 }
