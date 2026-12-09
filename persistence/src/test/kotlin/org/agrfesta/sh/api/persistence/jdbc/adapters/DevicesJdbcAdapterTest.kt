@@ -4,8 +4,8 @@ import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
+import org.agrfesta.sh.api.core.domain.devices.DeviceStatus
 import org.agrfesta.sh.api.core.domain.failures.DeviceRepositoryError
-import org.agrfesta.sh.api.domain.aDevice
 import org.agrfesta.sh.api.domain.aProviderDeviceData
 import org.agrfesta.sh.api.utils.DevicesRepositoryContract
 import org.junit.jupiter.api.BeforeEach
@@ -92,11 +92,10 @@ class DevicesJdbcAdapterTest : AbstractJdbcAdapterTest() {
         val data = aProviderDeviceData()
         val deviceId = UUID.randomUUID()
         devicesRepo.persist(deviceId, data)
-        val device = aDevice(data = data, uuid = deviceId)
         val failure = DataAccessResourceFailureException("device update failure")
-        every { devicesRepo.update(any()) } throws failure
+        every { devicesRepo.update(any(), any(), any(), any()) } throws failure
 
-        sut.update(device)
+        sut.update(deviceId, data.name, DeviceStatus.DETACHED, data.model)
             .shouldBeLeft()
             .shouldBe(DeviceRepositoryError)
     }

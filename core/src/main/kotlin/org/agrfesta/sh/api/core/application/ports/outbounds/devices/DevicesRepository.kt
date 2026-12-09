@@ -2,6 +2,7 @@ package org.agrfesta.sh.api.core.application.ports.outbounds.devices
 
 import arrow.core.Either
 import org.agrfesta.sh.api.core.domain.devices.Device
+import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.core.domain.devices.DeviceStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.devices.ProviderDeviceData
@@ -69,11 +70,20 @@ interface DevicesRepository {
     ): Either<DeviceCreationFailure, Unit>
 
     /**
-     * Updates an existing [Device] with new data.
+     * Writes the name, status and model of the device with the given [deviceId], and of no other device.
+     * The provider identity of a registered device does not change.
      *
-     * @param device the device record to persist.
+     * @param deviceId the uuid of the device to update.
+     * @param name the name to store, replacing the current one.
+     * @param status the [DeviceStatus] to store, replacing the current one.
+     * @param model the [DeviceModel] to store, replacing the current one.
      * @return [Either.Right] with [Unit] on success,
      * or [Either.Left] with [DeviceUpdateFailure] if the device does not exist or the update fails.
      */
-    fun update(device: Device): Either<DeviceUpdateFailure, Unit>
+    fun update(
+        deviceId: UUID,
+        name: String,
+        status: DeviceStatus,
+        model: DeviceModel
+    ): Either<DeviceUpdateFailure, Unit>
 }

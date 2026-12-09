@@ -1,7 +1,6 @@
 package org.agrfesta.sh.api.persistence.jdbc.repositories
 
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
-import org.agrfesta.sh.api.core.domain.devices.Device
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.core.domain.devices.DeviceStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
@@ -72,21 +71,21 @@ class DevicesJdbcRepository(
         jdbcTemplate.update(sql, params)
     }
 
-    fun update(device: Device) {
+    /** Returns the number of rows updated: 0 when no device has the given [uuid]. */
+    fun update(uuid: UUID, name: String, status: DeviceStatus, model: DeviceModel): Int {
         val sql = """
             UPDATE smart_home.device
             SET name = :name, status = :status, model = :model, updated_on = :updatedOn
-            WHERE provider = :provider AND provider_id = :providerId
+            WHERE uuid = :uuid
         """
         val params = mapOf(
-            "name" to device.name,
-            "status" to device.status.name,
-            "model" to device.model.value,
+            "name" to name,
+            "status" to status.name,
+            "model" to model.value,
             "updatedOn" to Timestamp.from(timeProvider.now()),
-            "provider" to device.provider.name,
-            "providerId" to device.deviceProviderId
+            "uuid" to uuid
         )
-        jdbcTemplate.update(sql, params)
+        return jdbcTemplate.update(sql, params)
     }
 
     fun deleteAll(): Int = jdbcTemplate.update("DELETE FROM smart_home.device", emptyMap<String, Any>())

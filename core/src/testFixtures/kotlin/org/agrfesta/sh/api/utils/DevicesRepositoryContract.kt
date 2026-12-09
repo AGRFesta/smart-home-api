@@ -175,15 +175,14 @@ abstract class DevicesRepositoryContract {
         val data = aProviderDeviceData()
         val deviceId = UUID.randomUUID()
         sut.create(deviceId, data, PAIRED).shouldBeRight()
-        val updatedDevice = aDevice(data = data, uuid = deviceId)
-            .copy(name = aRandomUniqueString(), status = DETACHED)
+        val newName = aRandomUniqueString()
 
-        sut.update(updatedDevice).shouldBeRight()
+        sut.update(deviceId, newName, DETACHED, data.model).shouldBeRight()
 
         withClue("the stored device should carry the new name and status") {
             sut.getDeviceById(deviceId)
                 .shouldBeRight().also {
-                    it.name shouldBe updatedDevice.name
+                    it.name shouldBe newName
                     it.status shouldBe DETACHED
                 }
         }
@@ -195,9 +194,8 @@ abstract class DevicesRepositoryContract {
         val deviceId = UUID.randomUUID()
         sut.create(deviceId, data).shouldBeRight()
         val newModel = DeviceModel(aRandomUniqueString())
-        val updatedDevice = aDevice(data = data, uuid = deviceId).copy(model = newModel)
 
-        sut.update(updatedDevice).shouldBeRight()
+        sut.update(deviceId, data.name, PAIRED, newModel).shouldBeRight()
 
         withClue("update() must persist the refreshed model so a re-sync can repopulate it") {
             sut.getDeviceById(deviceId).shouldBeRight().model shouldBe newModel
@@ -205,12 +203,56 @@ abstract class DevicesRepositoryContract {
     }
 
     @Test
-    fun `update() Returns DeviceNotFound when device does not exist`() {
-        val missingDevice = aDevice()
+    fun `update() leaves another registered device unchanged`() {
+        val dataA = aProviderDeviceData(provider = SWITCHBOT)
+        val dataB = aProviderDeviceData(provider = NETATMO)
+        val deviceIdA = UUID.randomUUID()
+        val deviceB = aDevice(data = dataB, uuid = UUID.randomUUID(), status = PAIRED)
+        sut.create(deviceIdA, dataA, PAIRED).shouldBeRight()
+        sut.createAll(deviceB)
+        val newName = aRandomUniqueString()
 
-        sut.update(missingDevice)
+        sut.update(deviceIdA, newName, PAIRED, dataA.model).shouldBeRight()
+
+        withClue("the updated device should carry the new name") {
+            sut.getDeviceById(deviceIdA).shouldBeRight().name shouldBe newName
+        }
+        withClue("update() should write only the device with the given uuid, never another one") {
+            sut.getDeviceById(deviceB.uuid).shouldBeRight() shouldBe deviceB
+        }
+    }
+
+    @Test
+    fun `update() keeps the provider identity of the device`() {
+        val data = aProviderDeviceData()
+        val deviceId = UUID.randomUUID()
+        sut.create(deviceId, data, PAIRED).shouldBeRight()
+        val newName = aRandomUniqueString()
+        val newModel = DeviceModel(aRandomUniqueString())
+
+        sut.update(deviceId, newName, DETACHED, newModel).shouldBeRight()
+
+        withClue("update() should write name, status and model and keep provider and provider id") {
+            sut.getDeviceById(deviceId).shouldBeRight() shouldBe aDevice(
+                data = ProviderDeviceData(
+                    deviceProviderId = data.deviceProviderId,
+                    provider = data.provider,
+                    name = newName,
+                    model = newModel
+                ),
+                uuid = deviceId,
+                status = DETACHED
+            )
+        }
+    }
+
+    @Test
+    fun `update() Returns DeviceNotFound when device does not exist`() {
+        val missingDeviceId = UUID.randomUUID()
+
+        sut.update(missingDeviceId, aRandomUniqueString(), PAIRED, DeviceModel(aRandomUniqueString()))
             .shouldBeLeft()
             .shouldBeInstanceOf<DeviceNotFound>()
-            .missingDeviceId shouldBe missingDevice.uuid
+            .missingDeviceId shouldBe missingDeviceId
     }
 }
