@@ -45,10 +45,10 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 | `globalState.strategy` | `FieldResult<"ECONOMY" \| "COMFORT" \| null>` | Shared heating strategy: the `heating.strategy` property, set by [`PUT /heating/strategy`](heating.md#put-heatingstrategy); `null` if none configured |
 | `areas[].id` | `UUID` | Area identifier |
 | `areas[].name` | `string` | Area display name |
-| `areas[].measurements.heating` | `HeatingMeasurements \| null` | `null` if no heating device assigned to the area |
+| `areas[].measurements.heating` | `HeatingMeasurements` | Always present |
 | `areas[].measurements.heating.currentTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places; `null` if no reading available |
-| `areas[].measurements.heating.targetTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places. The target that the area's temperature setting gives for the current day and time in the local time zone of the home, whatever the value of `heating.enabled`: the temperature of the schedule interval active at that moment of the week, otherwise the area's default temperature. `null` if the area has no temperature setting |
-| `areas[].measurements.humidity` | `HumidityMeasurements \| null` | `null` if no humidity device assigned to the area |
+| `areas[].measurements.heating.targetTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places. `null` if no heater is assigned to the area. Otherwise the target that the area's temperature setting gives for the current day and time in the local time zone of the home, whatever the value of `heating.enabled`: the temperature of the schedule interval active at that moment of the week, otherwise the area's default temperature; `null` if the area has no temperature setting |
+| `areas[].measurements.humidity` | `HumidityMeasurements` | Always present |
 | `areas[].measurements.humidity.relative` | `FieldResult<number \| null>` | Relative humidity %; `null` if no reading available |
 | `areas[].activeAlerts` | `FieldResult<AlertType[]>` | Types of the `OPEN` alerts targeting the area's devices (e.g. `BATTERY_LOW`); empty array when none. A minimal projection of the [alert store](alerts.md) — for the full detail follow `GET /alerts` |
 

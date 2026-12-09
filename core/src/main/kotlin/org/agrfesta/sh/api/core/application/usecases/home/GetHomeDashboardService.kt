@@ -1,6 +1,7 @@
 package org.agrfesta.sh.api.core.application.usecases.home
 
 import arrow.core.Either
+import org.agrfesta.sh.api.core.application.devices.DeviceModelCatalog
 import org.agrfesta.sh.api.core.application.ports.inbounds.home.GetHomeDashboardUseCase
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
 import org.agrfesta.sh.api.core.application.ports.outbounds.alerts.AlertsRepository
@@ -36,13 +37,15 @@ import java.time.LocalDateTime
 import java.util.UUID
 
 @Service
+@Suppress("LongParameterList")
 class GetHomeDashboardService(
     private val heatingSettingsRepository: HeatingSettingsRepository,
     private val areasWithDevicesRepository: AreasWithDevicesRepository,
     private val sensorsCurrentReadingsRepository: SensorsCurrentReadingsRepository,
     private val temperatureSettingsRepository: TemperatureSettingsRepository,
     private val timeProvider: TimeProvider,
-    private val alertsRepository: AlertsRepository
+    private val alertsRepository: AlertsRepository,
+    private val catalog: DeviceModelCatalog
 ) : GetHomeDashboardUseCase {
 
     override fun execute(): Either<GetHomeDashboardFailure, HomeDashboardView> {
@@ -65,7 +68,7 @@ class GetHomeDashboardService(
                             measurements = MeasurementsView(
                                 heating = HeatingView(
                                     currentTemperature = resolveCurrentTemperature(readings),
-                                    targetTemperature = resolveTargetTemperature(area.uuid, currentTime)
+                                    targetTemperature = resolveTargetTemperature(area, currentTime)
                                 ),
                                 humidity = HumidityView(
                                     relative = resolveRelativeHumidity(readings)
@@ -129,7 +132,18 @@ class GetHomeDashboardService(
         return FieldSuccess(humidities.average())
     }
 
-    private fun resolveTargetTemperature(areaId: UUID, currentTime: LocalDateTime): FieldResult<Temperature?> =
+    /** Null for an area without a heater: no device would reach the target of its setting. */
+    private fun resolveTargetTemperature(
+        area: AreaWithDevicesView,
+        currentTime: LocalDateTime
+    ): FieldResult<Temperature?> =
+        if (area.actuators.any { catalog.isHeater(it.model) }) {
+            resolveScheduledTarget(area.uuid, currentTime)
+        } else {
+            FieldSuccess(null)
+        }
+
+    private fun resolveScheduledTarget(areaId: UUID, currentTime: LocalDateTime): FieldResult<Temperature?> =
         temperatureSettingsRepository.findAreaSetting(areaId)
             .fold(
                 { FieldFailure("Unable to retrieve area target temperature") },

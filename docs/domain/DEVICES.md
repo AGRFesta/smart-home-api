@@ -111,8 +111,10 @@ then exercises the driver's *capabilities* (`Sensor`, `BatteryPowered`, `Inspect
 The persisted **`model`** is the single source of truth: a `DeviceModelCatalog` of `DevicePrototype`s maps
 each `model` to its driver type and its **roles** (`SENSOR` / `ACTUATOR`). Consumers resolve the relevant
 capability from the driver itself (`driver is Sensor`) or the role from the catalog
-(`catalog.rolesOf(model)`). The `features` array in the API responses is a presentation-only projection of
-those roles, computed via `catalog.rolesOf(model)`.
+(`catalog.rolesOf(model)`). A consumer that must know whether a device is a heater, without contacting the
+provider, asks the catalog whether the driver type implements `Heater` (`catalog.isHeater(model)`): the
+`ACTUATOR` role alone does not tell a heater from an air conditioner. The `features` array in the API
+responses is a presentation-only projection of those roles, computed via `catalog.rolesOf(model)`.
 
 | Consumer | Trigger | Uses the device for |
 |----------|---------|---------------------|
@@ -121,6 +123,7 @@ those roles, computed via `catalog.rolesOf(model)`.
 | `SnapshotSensorHistoryUseCase` | `DevicesDataHistoryScheduler`, cron every 15 min | Snapshots current sensor readings into history |
 | `GetDevicesService` | `GET /devices` | Lean list, filterable by `provider` / `status` / `feature` |
 | `GetDeviceService` | `GET /devices/{uuid}` | Full `DeviceView` read-model: base fields + area assignments + cached `batteryLevel` |
+| `GetHomeDashboardService` | `GET /home`, `GET /home/stream` | Reports an area's target temperature only when one of its actuators is a heater (`catalog.isHeater(model)`) |
 | `InspectDeviceService` | `GET /devices/{uuid}/diagnostics` | Realtime provider truth via the `Inspectable` capability (see below) |
 
 ### Relationships held by the read-model
