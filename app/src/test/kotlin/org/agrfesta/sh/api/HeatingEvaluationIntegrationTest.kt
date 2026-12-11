@@ -46,9 +46,10 @@ class HeatingEvaluationIntegrationTest(
     private val temperatureSettingsRepository: TemperatureSettingsRepository,
     private val propertyRepository: PropertyJdbcRepository,
     private val netatmoClientAsserter: NetatmoClientAsserter,
-    private val cache: Cache,
-    private val objectMapper: ObjectMapper
+    private val cache: Cache
 ) : AbstractIntegrationTest() {
+    /** Builds the SwitchBot payloads: the provider ports exchange Jackson 2 JSON trees. */
+    private val providerPayloadMapper = ObjectMapper()
 
     @BeforeEach
     fun setUpNetatmo() {
@@ -70,7 +71,7 @@ class HeatingEvaluationIntegrationTest(
         devicesRepository.create(meterId, meterData).shouldBeRight()
         sensorsAssignmentsRepository.assign(livingRoom.uuid, meterId).shouldBeRight()
         coEvery { switchBotDevicesClient.getDeviceStatus(meterData.deviceProviderId) } returns
-            objectMapper.readTree("""{"body":{"temperature":18.0,"humidity":50}}""")
+            providerPayloadMapper.readTree("""{"body":{"temperature":18.0,"humidity":50}}""")
         val h1 = randomGenerator.uuid()
         devicesRepository.create(h1, aSmartherData()).shouldBeRight()
         actuatorsAssignmentsRepository.assign(livingRoom.uuid, h1).shouldBeRight()

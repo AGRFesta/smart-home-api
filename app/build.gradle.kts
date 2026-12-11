@@ -35,13 +35,13 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
-    implementation("org.springframework.boot:spring-boot-jackson2")
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
-    implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
+    implementation("tools.jackson.module:jackson-module-kotlin")
 
     testImplementation(testFixtures(project(":core")))
     testImplementation(testFixtures(project(":persistence")))
     testImplementation(testFixtures(project(":providers")))
+    // The provider ports exchange Jackson 2 JsonNode: the tests build those payloads with Jackson 2.
+    testImplementation("com.fasterxml.jackson.module:jackson-module-kotlin")
     testImplementation("org.springframework.boot:spring-boot-starter-test") {
         exclude(module = "junit")
         exclude(module = "junit-vintage-engine")
@@ -62,12 +62,6 @@ dependencies {
     testImplementation(libs.springmockk)
     testImplementation(libs.ktor.client.mock)
     testImplementation(libs.archunit.junit5)
-}
-
-// Spring MVC writes and reads JSON with the Jackson 2 ObjectMapper of JacksonConfiguration.
-configurations.configureEach {
-    exclude(group = "org.springframework.boot", module = "spring-boot-starter-jackson")
-    exclude(group = "org.springframework.boot", module = "spring-boot-jackson")
 }
 
 docker {

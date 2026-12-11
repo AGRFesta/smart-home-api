@@ -1,9 +1,6 @@
 package org.agrfesta.sh.api.controllers
 
 import com.fasterxml.jackson.annotation.JsonInclude
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.SetHeatingEnabledUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.SetHeatingStrategyUseCase
 import org.agrfesta.sh.api.core.domain.failures.DevicesUnavailable
@@ -19,6 +16,9 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.ObjectMapper
 import java.util.UUID
 
 @RestController
@@ -82,12 +82,12 @@ class HeatingController(
     }
 
     private fun parseStrategy(body: String): SharedHeatingStrategy? =
-        readJsonObject(body)?.get("strategy")?.takeIf { it.isTextual }?.textValue()
+        readJsonObject(body)?.get("strategy")?.takeIf { it.isString }?.stringValue()
             ?.let { SharedHeatingStrategy.fromName(it) }
 
     private fun readJsonObject(body: String): JsonNode? = try {
         objectMapper.readTree(body)?.takeIf { it.isObject }
-    } catch (_: JsonProcessingException) {
+    } catch (_: JacksonException) {
         null
     }
 }

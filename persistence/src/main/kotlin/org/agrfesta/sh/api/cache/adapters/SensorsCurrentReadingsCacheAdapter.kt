@@ -3,8 +3,6 @@ package org.agrfesta.sh.api.cache.adapters
 import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
-import com.fasterxml.jackson.core.JsonProcessingException
-import com.fasterxml.jackson.databind.ObjectMapper
 import org.agrfesta.sh.api.cache.dto.ThermoHygroDataCacheDto
 import org.agrfesta.sh.api.cache.dto.toCacheDto
 import org.agrfesta.sh.api.cache.dto.toDomain
@@ -20,6 +18,8 @@ import org.agrfesta.sh.api.core.domain.failures.ReadingsLookupFailure
 import org.agrfesta.sh.api.core.domain.failures.SensorReadingsSaveError
 import org.agrfesta.sh.api.core.domain.failures.SensorReadingsSaveFailure
 import org.springframework.stereotype.Service
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.ObjectMapper
 
 @Service
 class SensorsCurrentReadingsCacheAdapter(
@@ -42,7 +42,7 @@ class SensorsCurrentReadingsCacheAdapter(
     override fun save(sensor: DeviceProviderIdentity, data: ThermoHygroData): Either<SensorReadingsSaveFailure, Unit> {
         val json = try {
             objectMapper.writeValueAsString(data.toCacheDto())
-        } catch (e: JsonProcessingException) {
+        } catch (e: JacksonException) {
             return SensorReadingsSaveError(e).left()
         }
         return when (val response = cache.set(sensor.getThermoHygroKey(), json)) {
@@ -54,7 +54,7 @@ class SensorsCurrentReadingsCacheAdapter(
     private fun deserialize(json: String): Either<ReadingsLookupFailure, ThermoHygroData?> =
         try {
             objectMapper.readValue(json, ThermoHygroDataCacheDto::class.java).toDomain().right()
-        } catch (e: JsonProcessingException) {
+        } catch (e: JacksonException) {
             ReadingsLookupError(e).left()
         }
 }

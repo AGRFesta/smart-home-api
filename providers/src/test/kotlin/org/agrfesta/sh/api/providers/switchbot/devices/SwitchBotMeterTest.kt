@@ -1,6 +1,5 @@
 package org.agrfesta.sh.api.providers.switchbot.devices
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
@@ -35,7 +34,6 @@ class SwitchBotMeterTest {
         token = aRandomUniqueString(),
         secret = aRandomUniqueString()
     )
-    private val mapper = ObjectMapper()
     private val timeProvider: TimeProvider = mockk()
     private val randomGenerator: RandomGenerator = mockk()
 
@@ -112,7 +110,7 @@ class SwitchBotMeterTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
         }
-        val client = SwitchBotDevicesClient(config, mapper, timeProvider, randomGenerator, engine)
+        val client = SwitchBotDevicesClient(config, timeProvider, randomGenerator, engine)
         val sut = SwitchBotMeter(UUID.randomUUID(), Provider.SWITCHBOT, deviceProviderId, client)
 
         // When
@@ -159,7 +157,7 @@ class SwitchBotMeterTest {
                 headers = headersOf(HttpHeaders.ContentType, "application/json")
             )
         }
-        val client = SwitchBotDevicesClient(config, mapper, timeProvider, randomGenerator, engine)
+        val client = SwitchBotDevicesClient(config, timeProvider, randomGenerator, engine)
         return SwitchBotMeter(UUID.randomUUID(), Provider.SWITCHBOT, deviceProviderId, client)
     }
 }

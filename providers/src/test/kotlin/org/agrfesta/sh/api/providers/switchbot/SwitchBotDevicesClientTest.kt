@@ -1,6 +1,5 @@
 package org.agrfesta.sh.api.providers.switchbot
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import io.kotest.matchers.shouldBe
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -25,7 +24,6 @@ class SwitchBotDevicesClientTest {
         token = aRandomUniqueString(),
         secret = aRandomUniqueString()
     )
-    private val mapper = ObjectMapper()
     private val nonce = aRandomUniqueString()
     private val time = Instant.parse("2024-08-10T12:34:56Z")
 
@@ -54,7 +52,7 @@ class SwitchBotDevicesClientTest {
                     headers = headersOf(HttpHeaders.ContentType, "application/json")
                 )
             }
-            val client = SwitchBotDevicesClient(config, mapper, timeProvider, randomGenerator, engine)
+            val client = SwitchBotDevicesClient(config, timeProvider, randomGenerator, engine)
 
             val devices = client.getDevices()
 
@@ -84,7 +82,7 @@ class SwitchBotDevicesClientTest {
                     headers = headersOf(HttpHeaders.ContentType, "application/json")
                 )
             }
-            val client = SwitchBotDevicesClient(config, mapper, timeProvider, randomGenerator, engine)
+            val client = SwitchBotDevicesClient(config, timeProvider, randomGenerator, engine)
 
             val result = client.getDeviceStatusRaw(deviceId)
 
@@ -115,7 +113,7 @@ class SwitchBotDevicesClientTest {
                     headers = headersOf(HttpHeaders.ContentType, "application/json")
                 )
             }
-            val client = SwitchBotDevicesClient(config, mapper, timeProvider, randomGenerator, engine)
+            val client = SwitchBotDevicesClient(config, timeProvider, randomGenerator, engine)
 
             val devices = client.getDeviceStatus(deviceId)
 

@@ -1,6 +1,5 @@
 package org.agrfesta.sh.api.providers.switchbot
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
@@ -35,7 +34,7 @@ class SwitchBotProviderInspectorTest {
     }
     private val registry = BehaviorRegistry()
     private val engine = createMockEngine(registry)
-    private val client = SwitchBotDevicesClient(config, ObjectMapper(), timeProvider, randomGenerator, engine)
+    private val client = SwitchBotDevicesClient(config, timeProvider, randomGenerator, engine)
 
     private val sut = SwitchBotProviderInspector(client)
 

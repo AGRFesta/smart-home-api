@@ -59,6 +59,7 @@ import org.agrfesta.sh.api.providers.switchbot.aSwitchBotDevicesListSuccessRespo
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.json.JsonMapper
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -70,11 +71,13 @@ class DevicesIntegrationTest(
     private val areasRepository: AreasRepository,
     private val sensorsAssignmentsRepository: SensorsAssignmentsRepository,
     private val alertsRepository: AlertsRepository,
-    private val objectMapper: ObjectMapper,
+    private val objectMapper: JsonMapper,
     private val netatmoIntegrationAsserter: NetatmoIntegrationAsserter,
     private val catalog: DeviceModelCatalog,
     private val honApplianceStore: HonApplianceStore
 ) : AbstractIntegrationTest() {
+    /** Builds the SwitchBot and hOn payloads: the provider ports exchange Jackson 2 JSON trees. */
+    private val providerPayloadMapper = ObjectMapper()
     private val now = Instant.now()
     private val honAcModel = DeviceModel(HonService.AC_AS35PBPHRA_PRE_MODEL)
 
@@ -107,7 +110,7 @@ class DevicesIntegrationTest(
         val expectedDetachedDevice = aDevice(orphanSBDeviceData, orphanUuid, DeviceStatus.DETACHED)
         coEvery {
             switchBotDevicesClient.getDevices()
-        } returns objectMapper.aSwitchBotDevicesListSuccessResponse(
+        } returns providerPayloadMapper.aSwitchBotDevicesListSuccessResponse(
             listOf(
                 newSBDeviceData.asSBDeviceJsonNode(),
                 existingSBDeviceData.asSBDeviceJsonNode(),
@@ -155,7 +158,8 @@ class DevicesIntegrationTest(
             .getOrElse { error("Failed to create device: $it") }
         coEvery {
             switchBotDevicesClient.getDevices()
-        } returns objectMapper.aSwitchBotDevicesListSuccessResponse(listOf(newSBDeviceData.asSBDeviceJsonNode()))
+        } returns
+            providerPayloadMapper.aSwitchBotDevicesListSuccessResponse(listOf(newSBDeviceData.asSBDeviceJsonNode()))
         netatmoIntegrationAsserter.givenHomeDataFetchFailure(status = HttpStatusCode.ServiceUnavailable)
 
         // When
@@ -288,7 +292,7 @@ class DevicesIntegrationTest(
             .getOrElse { error("Failed to create device: $it") }
         // The appliance-list fields the driver needs are populated by the device sync at runtime.
         honApplianceStore.save(HonApplianceRef(macAddress = mac, applianceType = "AC"))
-        val contextPayload = objectMapper.readTree(
+        val contextPayload = providerPayloadMapper.readTree(
             """
             {"shadow":{"parameters":{
               "onOffStatus":{"parNewVal":"1"},
@@ -328,7 +332,7 @@ class DevicesIntegrationTest(
             .getOrElse { error("Failed to create device: $it") }
         honApplianceStore.save(HonApplianceRef(macAddress = mac, applianceType = "AC"))
         // Minimal catalog admitting the requested change; the full wire contract is pinned by HonAcTest.
-        val catalogPayload = objectMapper.readTree(
+        val catalogPayload = providerPayloadMapper.readTree(
             """
             {"settings":{"setParameters":{
               "parameters":{
@@ -340,7 +344,7 @@ class DevicesIntegrationTest(
             }}}
             """.trimIndent(),
         )
-        val contextPayload = objectMapper.readTree(
+        val contextPayload = providerPayloadMapper.readTree(
             """{"shadow":{"parameters":{"machMode":{"parNewVal":"0"},"tempSel":{"parNewVal":"20.00"}}}}""",
         )
         coEvery { honApiClient.loadCommands(any()) } returns catalogPayload.right()
@@ -360,7 +364,7 @@ class DevicesIntegrationTest(
     }
 
     private fun ProviderDeviceData.asSBDeviceJsonNode(): JsonNode =
-        objectMapper.aSwitchBotDevice(
+        providerPayloadMapper.aSwitchBotDevice(
             deviceId = deviceProviderId,
             deviceName = name,
             deviceType = SwitchBotDeviceType.entries.firstOrNull { it.model == model.value }

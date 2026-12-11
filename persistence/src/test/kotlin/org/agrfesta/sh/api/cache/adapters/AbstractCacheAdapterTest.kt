@@ -1,8 +1,5 @@
 package org.agrfesta.sh.api.cache.adapters
 
-import com.fasterxml.jackson.core.JsonGenerator
-import com.fasterxml.jackson.databind.ObjectMapper
-import com.fasterxml.jackson.module.kotlin.jacksonObjectMapper
 import org.agrfesta.sh.api.TestContainersConfig
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
@@ -11,6 +8,9 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.data.redis.core.StringRedisTemplate
+import tools.jackson.core.StreamWriteFeature
+import tools.jackson.databind.json.JsonMapper
+import tools.jackson.module.kotlin.jacksonMapperBuilder
 
 @DataRedisTest
 @Import(
@@ -24,9 +24,9 @@ abstract class AbstractCacheAdapterTest {
 
     @TestConfiguration
     class JacksonTestConfig {
-        @Bean fun objectMapper(): ObjectMapper = jacksonObjectMapper().apply {
-            configure(JsonGenerator.Feature.WRITE_BIGDECIMAL_AS_PLAIN, true)
-        }
+        @Bean fun jsonMapper(): JsonMapper = jacksonMapperBuilder()
+            .enable(StreamWriteFeature.WRITE_BIGDECIMAL_AS_PLAIN)
+            .build()
     }
 
     @Autowired

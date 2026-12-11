@@ -9,9 +9,9 @@ import org.springframework.stereotype.Service
 @Service
 @ConditionalOnSwitchBot
 class SwitchBotClientAsserter(
-    private val switchBotDevicesClient: SwitchBotDevicesClient,
-    private val mapper: ObjectMapper
+    private val switchBotDevicesClient: SwitchBotDevicesClient
 ) {
+    private val mapper: ObjectMapper = SWITCHBOT_OBJECT_MAPPER
 
     // battery defaults to a deterministic full charge: a random default would make any test that
     // triggers a polling cycle nondeterministically cross the BATTERY_LOW hysteresis band.

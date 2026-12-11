@@ -3,7 +3,6 @@ package org.agrfesta.sh.api.providers.switchbot
 import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.node.ArrayNode
 import kotlinx.coroutines.runBlocking
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesProvider
@@ -17,8 +16,7 @@ import org.springframework.stereotype.Service
 @Service
 @ConditionalOnSwitchBot
 class SwitchBotService(
-    private val devicesClient: SwitchBotDevicesClient,
-    private val mapper: ObjectMapper
+    private val devicesClient: SwitchBotDevicesClient
 ) : DevicesProvider {
     override val provider: Provider = Provider.SWITCHBOT
 
@@ -27,7 +25,7 @@ class SwitchBotService(
     override fun getAllDevices(): Either<DevicesProviderFailure, Collection<ProviderDeviceData>> = runBlocking {
         try {
             (devicesClient.getDevices().at("/body/deviceList") as ArrayNode)
-                .map { mapper.treeToValue(it, SwitchBotDevice::class.java) }
+                .map { SWITCHBOT_OBJECT_MAPPER.treeToValue(it, SwitchBotDevice::class.java) }
                 .map {
                     ProviderDeviceData(
                         deviceProviderId = it.deviceId,

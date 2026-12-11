@@ -1,12 +1,12 @@
 package org.agrfesta.sh.api.controllers
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import io.kotest.matchers.shouldBe
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.junit.jupiter.api.DynamicTest
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import tools.jackson.databind.ObjectMapper
 
 class AuthTestSupport(
     private val mockMvc: MockMvc,

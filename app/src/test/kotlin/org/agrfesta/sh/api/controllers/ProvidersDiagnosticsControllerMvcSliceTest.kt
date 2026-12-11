@@ -2,7 +2,6 @@ package org.agrfesta.sh.api.controllers
 
 import arrow.core.left
 import arrow.core.right
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.ninjasquad.springmockk.MockkBean
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
@@ -25,6 +24,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.content
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import tools.jackson.databind.ObjectMapper
 
 @WebMvcTest(ProvidersController::class)
 @Import(SecurityConfig::class)
@@ -106,7 +106,7 @@ class ProvidersDiagnosticsControllerMvcSliceTest(
         val response = objectMapper.readTree(responseBody)
         withClue("the 400 body should carry the available probes hint") {
             response.at("/message").asText() shouldBe "Unknown probe 'send-command' for provider 'HON'!"
-            response.at("/availableProbes").map { it.asText() } shouldBe listOf("appliance-list", "context")
+            response.at("/availableProbes").values().map { it.asString() } shouldBe listOf("appliance-list", "context")
         }
     }
 
@@ -128,7 +128,7 @@ class ProvidersDiagnosticsControllerMvcSliceTest(
         val response = objectMapper.readTree(responseBody)
         withClue("the 400 body should carry the expected params hint") {
             response.at("/message").asText() shouldBe "Probe 'context' is missing required params!"
-            response.at("/expectedParams").map { it.asText() } shouldBe listOf("macAddress", "applianceType")
+            response.at("/expectedParams").values().map { it.asString() } shouldBe listOf("macAddress", "applianceType")
         }
     }
 
