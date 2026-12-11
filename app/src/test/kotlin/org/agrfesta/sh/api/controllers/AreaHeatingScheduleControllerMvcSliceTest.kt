@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.ninjasquad.springmockk.MockkBean
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.comparables.shouldBeEqualComparingTo
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.mockk.every
@@ -24,12 +25,13 @@ import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRetrievalStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.OverlappingIntervals
 import org.agrfesta.sh.api.core.domain.failures.TemperatureSettingCreationFailure
+import org.agrfesta.sh.api.core.serialization.JacksonConfiguration
 import org.agrfesta.sh.api.security.SecurityConfig
 import org.agrfesta.test.mothers.aDailyTime
 import org.agrfesta.test.mothers.aRandomTemperature
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.ProblemDetail
 import org.springframework.test.context.ActiveProfiles
@@ -44,7 +46,7 @@ import java.time.DayOfWeek.MONDAY
 import java.util.*
 
 @WebMvcTest(AreaHeatingScheduleController::class)
-@Import(SecurityConfig::class)
+@Import(SecurityConfig::class, JacksonConfiguration::class)
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @ActiveProfiles("test")
 class AreaHeatingScheduleControllerMvcSliceTest(
@@ -130,7 +132,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
 
         val response: HeatingScheduleResponse = objectMapper
             .readValue(responseBody, HeatingScheduleResponse::class.java)
-        response.defaultTemperature shouldBe AreaHeatingScheduleController.DEFAULT_TEMPERATURE
+        response.defaultTemperature shouldBeEqualComparingTo AreaHeatingScheduleController.DEFAULT_TEMPERATURE
         response.intervals shouldHaveSize 0
     }
 
@@ -183,12 +185,51 @@ class AreaHeatingScheduleControllerMvcSliceTest(
                 .authenticated()
                 .content("""{"defaultTemperature": $temp, "intervals": []}""")
         )
-            .andExpect(status().isUnprocessableEntity)
+            .andExpect(status().isUnprocessableContent)
             .andReturn().response.contentAsString
 
         val problem: ProblemDetail = objectMapper.readValue(responseBody, ProblemDetail::class.java)
         problem.status shouldBe 422
         problem.title shouldBe "Overlapping Intervals"
+    }
+
+    @Test fun `replaceHeatingSchedule() writes the 422 as an RFC 9457 problem detail with type about blank`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        val temp = aRandomTemperature().value
+        every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns OverlappingIntervals.left()
+
+        // When
+        val response = mockMvc.perform(
+            put("/areas/$areaId/heating-schedule")
+                .contentType("application/json")
+                .authenticated()
+                .content("""{"defaultTemperature": $temp, "intervals": []}""")
+        )
+            .andExpect(status().isUnprocessableContent)
+            .andReturn().response
+
+        // Then
+        withClue("the 422 should be served as application/problem+json") {
+            response.contentType shouldBe "application/problem+json"
+        }
+        val body = objectMapper.readTree(response.contentAsString)
+        withClue("type should be the string about:blank, as docs/api/areas.md documents") {
+            body["type"].textValue() shouldBe "about:blank"
+        }
+        withClue("title should name the failure") {
+            body["title"].textValue() shouldBe "Overlapping Intervals"
+        }
+        withClue("status should repeat the HTTP status as an integer") {
+            body["status"].isIntegralNumber shouldBe true
+            body["status"].intValue() shouldBe 422
+        }
+        withClue("detail should explain the failure") {
+            body["detail"].textValue() shouldBe "The provided heating intervals overlap."
+        }
+        withClue("instance should be the path of the request") {
+            body["instance"].textValue() shouldBe "/areas/$areaId/heating-schedule"
+        }
     }
 
     @Test fun `replaceHeatingSchedule() returns 400 when an interval starts and ends at the same time`() {

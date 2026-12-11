@@ -31,10 +31,11 @@ dependencies {
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation(libs.arrow.core)
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
-    implementation("org.springframework.boot:spring-boot-starter-web")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
     implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("org.springframework.boot:spring-boot-jackson2")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
     implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
 
@@ -45,20 +46,28 @@ dependencies {
         exclude(module = "junit")
         exclude(module = "junit-vintage-engine")
     }
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-security-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.junit.jupiter:junit-jupiter-api")
     testRuntimeOnly("org.junit.jupiter:junit-jupiter-engine")
     testImplementation(libs.kotest.assertions.core)
     testImplementation(libs.kotest.assertions.arrow)
     testImplementation(libs.kotest.assertions.json)
-    testImplementation("org.testcontainers:junit-jupiter")
-    testImplementation("org.testcontainers:postgresql")
+    testImplementation("org.testcontainers:testcontainers-junit-jupiter")
+    testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation(libs.testcontainers.redis)
-    testImplementation("io.rest-assured:rest-assured")
+    testImplementation(libs.rest.assured)
     testImplementation(libs.mockk)
     testImplementation(libs.springmockk)
     testImplementation(libs.ktor.client.mock)
     testImplementation(libs.archunit.junit5)
+}
+
+// Spring MVC writes and reads JSON with the Jackson 2 ObjectMapper of JacksonConfiguration.
+configurations.configureEach {
+    exclude(group = "org.springframework.boot", module = "spring-boot-starter-jackson")
+    exclude(group = "org.springframework.boot", module = "spring-boot-jackson")
 }
 
 docker {

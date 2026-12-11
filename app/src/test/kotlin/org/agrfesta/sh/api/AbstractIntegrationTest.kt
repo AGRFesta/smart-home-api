@@ -3,7 +3,7 @@ package org.agrfesta.sh.api
 import arrow.core.right
 import com.fasterxml.jackson.databind.JsonNode
 import com.ninjasquad.springmockk.MockkBean
-import com.ninjasquad.springmockk.SpykBean
+import com.ninjasquad.springmockk.MockkSpyBean
 import io.mockk.coEvery
 import io.restassured.RestAssured
 import org.agrfesta.sh.api.core.application.ports.outbounds.RandomGenerator
@@ -27,9 +27,9 @@ import org.testcontainers.junit.jupiter.Testcontainers
 @ActiveProfiles("test")
 @CleanSmartHomeDatabase
 abstract class AbstractIntegrationTest {
-    @SpykBean
+    @MockkSpyBean
     protected lateinit var randomGenerator: RandomGenerator
-    @SpykBean
+    @MockkSpyBean
     protected lateinit var timeProvider: TimeProvider
     @MockkBean
     protected lateinit var switchBotDevicesClient: SwitchBotDevicesClient

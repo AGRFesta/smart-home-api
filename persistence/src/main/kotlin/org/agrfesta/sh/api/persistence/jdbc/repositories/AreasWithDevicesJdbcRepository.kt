@@ -24,7 +24,7 @@ class AreasWithDevicesJdbcRepository(
     )
 
     fun getAll(): Collection<AreaWithDevicesView> =
-        jdbcTemplate.query(QUERY, extractAreas()) ?: emptyList()
+        jdbcTemplate.query(QUERY, extractAreas())
 
     private fun extractAreas() = ResultSetExtractor<Collection<AreaWithDevicesView>> { rs ->
         val areaMap = LinkedHashMap<UUID, MutableAreaBuilder>()

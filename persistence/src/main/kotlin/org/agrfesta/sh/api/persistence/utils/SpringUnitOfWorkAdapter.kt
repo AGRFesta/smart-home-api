@@ -16,6 +16,6 @@ class SpringUnitOfWorkAdapter(
                 status.setRollbackOnly()
             }
             result
-        }!!
+        }
     }
 }
