@@ -25,6 +25,8 @@ import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
+import org.springframework.transaction.annotation.Propagation
+import org.springframework.transaction.annotation.Transactional
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalTime
@@ -81,15 +83,80 @@ class TemperatureSettingsJdbcAdapterTest : AbstractJdbcAdapterTest() {
     }
 
     @Test
-    fun `createSetting() returns HeatingScheduleRepositoryError on db error persisting an interval`() {
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun `createSetting() Leaves the previous schedule intact when saving an interval fails`() {
+        // Given
         every { timeProvider.now() } returns Instant.now()
         val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
-        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(aTemperatureInterval()))
+        val previous = anAreaTemperatureSetting(
+            areaId = area.uuid,
+            defaultTemperature = Temperature.of("20"),
+            temperatureSchedule = setOf(aTemperatureInterval())
+        )
+        sut.createSetting(previous).shouldBeRight()
         every { tempIntervalsRepo.save(any()) } throws object : DataAccessException("db error") {}
+        val replacement = anAreaTemperatureSetting(
+            areaId = area.uuid,
+            defaultTemperature = Temperature.of("18"),
+            temperatureSchedule = setOf(aTemperatureInterval())
+        )
 
-        sut.createSetting(setting)
-            .shouldBeLeft()
-            .shouldBe(HeatingScheduleRepositoryError)
+        // When
+        val result = sut.createSetting(replacement)
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingScheduleRepositoryError
+        withClue("a failed replacement should leave the previous schedule stored") {
+            sut.findAreaSetting(area.uuid).shouldBeRight() shouldBe previous
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun `createSetting() Saves no schedule when saving an interval fails on an area without one`() {
+        // Given
+        every { timeProvider.now() } returns Instant.now()
+        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
+        every { tempIntervalsRepo.save(any()) } throws object : DataAccessException("db error") {}
+        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(aTemperatureInterval()))
+
+        // When
+        val result = sut.createSetting(setting)
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingScheduleRepositoryError
+        withClue("a failed creation should leave the area without a schedule") {
+            sut.findAreaSetting(area.uuid).shouldBeRight() shouldBe null
+        }
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun `createSetting() Leaves the previous schedule intact when the existence check fails`() {
+        // Given
+        every { timeProvider.now() } returns Instant.now()
+        val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
+        val previous = anAreaTemperatureSetting(
+            areaId = area.uuid,
+            defaultTemperature = Temperature.of("20"),
+            temperatureSchedule = setOf(aTemperatureInterval())
+        )
+        sut.createSetting(previous).shouldBeRight()
+        every { tempSettingsRepo.existsSettingByAreaId(area.uuid) } throws object : DataAccessException("db error") {}
+        val replacement = anAreaTemperatureSetting(
+            areaId = area.uuid,
+            defaultTemperature = Temperature.of("18"),
+            temperatureSchedule = setOf(aTemperatureInterval())
+        )
+
+        // When
+        val result = sut.createSetting(replacement)
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingScheduleRepositoryError
+        withClue("a failed existence check should leave the previous schedule stored") {
+            sut.findAreaSetting(area.uuid).shouldBeRight() shouldBe previous
+        }
     }
 
     // deleteAreaSetting
