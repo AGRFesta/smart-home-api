@@ -1,6 +1,5 @@
 package org.agrfesta.sh.api
 
-import com.fasterxml.jackson.databind.ObjectMapper
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -18,6 +17,7 @@ import org.agrfesta.sh.api.providers.switchbot.SwitchBotClientAsserter
 import org.agrfesta.test.mothers.aRandomIntHumidity
 import org.agrfesta.test.mothers.aRandomThermoHygroData
 import org.junit.jupiter.api.Test
+import tools.jackson.databind.ObjectMapper
 import java.util.UUID
 
 class NotificationsIntegrationTest(

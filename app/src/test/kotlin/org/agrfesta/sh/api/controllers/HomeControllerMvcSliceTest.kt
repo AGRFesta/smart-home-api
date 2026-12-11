@@ -2,7 +2,6 @@ package org.agrfesta.sh.api.controllers
 
 import arrow.core.left
 import arrow.core.right
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.ninjasquad.springmockk.MockkBean
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
@@ -37,6 +36,7 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.request
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import tools.jackson.databind.ObjectMapper
 import java.math.BigDecimal
 import java.util.*
 
@@ -167,7 +167,7 @@ class HomeControllerMvcSliceTest(
             area["activeAlerts"]["type"].asText() shouldBe "success"
         }
         withClue("activeAlerts value should carry the open alert types of the area") {
-            area["activeAlerts"]["value"].map { it.asText() } shouldBe listOf("BATTERY_LOW")
+            area["activeAlerts"]["value"].values().map { it.asString() } shouldBe listOf("BATTERY_LOW")
         }
     }
 

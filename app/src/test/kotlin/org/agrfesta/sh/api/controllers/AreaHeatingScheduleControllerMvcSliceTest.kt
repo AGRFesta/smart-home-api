@@ -3,7 +3,6 @@ package org.agrfesta.sh.api.controllers
 import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.ninjasquad.springmockk.MockkBean
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
@@ -41,6 +40,7 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delet
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import tools.jackson.databind.ObjectMapper
 import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
 import java.util.*
@@ -116,7 +116,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
         // Then
         val days = objectMapper.readTree(responseBody)["intervals"][0]["days"]
         withClue("the interval should carry its days as names, in the order of the view") {
-            days?.map { it.asText() } shouldBe listOf("MONDAY", "FRIDAY")
+            days?.values()?.map { it.asString() } shouldBe listOf("MONDAY", "FRIDAY")
         }
     }
 

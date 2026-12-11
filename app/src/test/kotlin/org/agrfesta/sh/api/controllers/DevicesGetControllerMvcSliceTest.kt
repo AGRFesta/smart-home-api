@@ -1,8 +1,6 @@
 package org.agrfesta.sh.api.controllers
 
 import arrow.core.right
-import com.fasterxml.jackson.core.type.TypeReference
-import com.fasterxml.jackson.databind.ObjectMapper
 import com.ninjasquad.springmockk.MockkBean
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -31,6 +29,8 @@ import org.springframework.test.context.TestConstructor
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.ObjectMapper
 
 @WebMvcTest(DevicesController::class)
 @Import(SecurityConfig::class)

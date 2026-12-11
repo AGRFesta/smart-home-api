@@ -14,9 +14,9 @@ import org.springframework.stereotype.Service
 @ConditionalOnNetatmo
 class NetatmoIntegrationAsserter(
     private val cache: Cache,
-    private val asserter: NetatmoClientAsserter,
-    private val objectMapper: ObjectMapper
+    private val asserter: NetatmoClientAsserter
 ) {
+    private val objectMapper: ObjectMapper = NETATMO_OBJECT_MAPPER
     val token = aRandomUniqueString()
 
     fun clear() {

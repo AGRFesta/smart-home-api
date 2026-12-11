@@ -1,7 +1,6 @@
 package org.agrfesta.sh.api.providers.switchbot
 
 import com.fasterxml.jackson.databind.JsonNode
-import com.fasterxml.jackson.databind.ObjectMapper
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttpConfig
@@ -24,7 +23,6 @@ import javax.crypto.spec.SecretKeySpec
 @ConditionalOnSwitchBot
 class SwitchBotDevicesClient(
     private val config: SwitchBotConfiguration,
-    private val mapper: ObjectMapper,
     private val timeProvider: TimeProvider,
     private val randomGenerator: RandomGenerator,
     @Autowired(required = false) engine: HttpClientEngine = OkHttpEngine(OkHttpConfig())
@@ -36,7 +34,7 @@ class SwitchBotDevicesClient(
         }
     }
 
-    suspend fun getDevices(): JsonNode = mapper.readTree(getDevicesRaw())
+    suspend fun getDevices(): JsonNode = SWITCHBOT_OBJECT_MAPPER.readTree(getDevicesRaw())
 
     /**
      * Returns the account devices response body exactly as the provider sent it, with no parsing,
@@ -48,7 +46,7 @@ class SwitchBotDevicesClient(
         }.bodyAsText()
 
     suspend fun getDeviceStatus(deviceId: String): JsonNode =
-        mapper.readTree(getDeviceStatusRaw(deviceId))
+        SWITCHBOT_OBJECT_MAPPER.readTree(getDeviceStatusRaw(deviceId))
 
     /**
      * Returns the device status response body exactly as the provider sent it, with no parsing,

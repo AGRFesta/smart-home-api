@@ -24,8 +24,7 @@ dependencies {
     implementation("org.postgresql:postgresql")
     runtimeOnly(libs.flyway.postgres)
     implementation(libs.arrow.core)
-    implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
-    implementation("com.fasterxml.jackson.datatype:jackson-datatype-jsr310")
+    implementation("tools.jackson.module:jackson-module-kotlin")
 
     testFixturesImplementation(platform(libs.spring.boot.bom))
     testFixturesImplementation(project(":core"))
