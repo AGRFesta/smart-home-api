@@ -19,6 +19,7 @@ import org.agrfesta.sh.api.utils.LoggerDelegate
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.interceptor.TransactionAspectSupport
 import java.util.*
 
 @Service
@@ -45,6 +46,8 @@ class TemperatureSettingsJdbcAdapter(
         AreaNotFound(setting.areaId).left()
     } catch (e: DataAccessException) {
         logger.error("Failed to create temperature setting for area '${setting.areaId}'", e)
+        // A returned Left is a normal return: without this the proxy commits the delete and the partial insert.
+        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
         HeatingScheduleRepositoryError.left()
     }
 
@@ -92,10 +95,6 @@ class TemperatureSettingsJdbcAdapter(
         }.forEach { tempIntervalsRepo.save(it) }
     }
 
-    private fun areaTempSettingAlreadyExist(areaId: UUID): Boolean = try {
+    private fun areaTempSettingAlreadyExist(areaId: UUID): Boolean =
         tempSettingsRepository.existsSettingByAreaId(areaId)
-    } catch (e: DataAccessException) {
-        logger.error("check area setting failure", e)
-        false
-    }
 }
