@@ -16,7 +16,7 @@ import org.agrfesta.sh.api.core.domain.failures.UnknownProbe
 import org.agrfesta.sh.api.security.SecurityConfig
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
-import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.test.context.ActiveProfiles

@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fix `GET /home` and `GET /home/stream` reporting `targetTemperature` as `null` when heating is disabled or the `heating.enabled` flag cannot be read; it now returns the scheduled target whatever the flag, and `null` only means that the area has no temperature setting. (#268)
 - Fix `PUT /areas/{areaId}/heating-schedule` accepting an interval that starts and ends at the same time, and returning `422` or `200` for the same intervals depending on their order; such an interval is now rejected with `400`. (#303)
 
+### Security
+- Bump Spring Boot 3.5.15 → 4.2.0 and Spring Framework 6.2 → 7.1 (Jackson, Netty, Tomcat, PostgreSQL driver, Log4j API and `spring-webmvc` CVEs); the REST contract and its JSON format are unchanged. (#266)
+
 ## [1.4.6] - 2026-07-20
 
 ### Added

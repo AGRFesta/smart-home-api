@@ -1,18 +1,18 @@
 # https://docs.gradle.org/current/userguide/platforms.html#sub::toml-dependencies-format
 
 [versions]
-kotlin = "2.1.21"
-springboot = "3.5.15"
-springboot-dependency-management = "1.1.5"
-flyway = "10.15.0"
+kotlin = "2.4.21"
+springboot = "4.2.0"
+springboot-dependency-management = "1.1.7"
 ktor = "2.3.13"
 kotest = "5.9.0"
 kotest-arrow = "1.4.0"
 arrow = "1.2.4"
-mockk = "1.13.10"
-springmockk = "4.0.2"
-testcontainers-redis = "2.2.2"
-palantir = "0.35.0"
+mockk = "1.14.6"
+springmockk = "5.0.1"
+testcontainers-redis = "3.0.1"
+rest-assured = "6.3.0"
+palantir = "0.40.0"
 pitest-gradle-plugin = "1.15.0"
 pitest-engine = "1.17.3"
 pitest-junit5 = "1.2.1"
@@ -26,8 +26,7 @@ ktor-content-negotiation = { module = "io.ktor:ktor-client-content-negotiation",
 ktor-jackson = { module = "io.ktor:ktor-serialization-jackson", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "springboot" }
-flyway-core = { module = "org.flywaydb:flyway-core", version.ref = "flyway" }
-flyway-postgres = { module = "org.flywaydb:flyway-database-postgresql", version.ref = "flyway" }
+flyway-postgres = { module = "org.flywaydb:flyway-database-postgresql" }
 kotest-assertions-core = { module = "io.kotest:kotest-assertions-core-jvm", version.ref = "kotest" }
 kotest-assertions-arrow = { module = "io.kotest.extensions:kotest-assertions-arrow", version.ref = "kotest-arrow" }
 kotest-assertions-json = { module = "io.kotest:kotest-assertions-json", version.ref = "kotest" }
@@ -36,6 +35,7 @@ arrow-core = { module = "io.arrow-kt:arrow-core", version.ref = "arrow" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
 springmockk = { module = "com.ninja-squad:springmockk", version.ref = "springmockk" }
 testcontainers-redis = { module = "com.redis:testcontainers-redis", version.ref = "testcontainers-redis" }
+rest-assured = { module = "io.rest-assured:rest-assured", version.ref = "rest-assured" }
 detekt-formatting = { module = "io.gitlab.arturbosch.detekt:detekt-formatting", version.ref = "detekt" }
 archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
 

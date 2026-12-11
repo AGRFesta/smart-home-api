@@ -1,5 +1,6 @@
 package org.agrfesta.sh.api.controllers
 
+import jakarta.servlet.http.HttpServletRequest
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.DeleteHeatingScheduleUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.GetHeatingScheduleUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.ReplaceHeatingScheduleUseCase
@@ -16,7 +17,7 @@ import org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR
 import org.springframework.http.HttpStatus.NOT_FOUND
 import org.springframework.http.HttpStatus.NO_CONTENT
 import org.springframework.http.HttpStatus.OK
-import org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY
+import org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT
 import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
 import org.springframework.http.ResponseEntity.status
@@ -28,6 +29,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.math.BigDecimal
+import java.net.URI
 import java.time.DayOfWeek
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -84,7 +86,8 @@ class AreaHeatingScheduleController(
     @PutMapping("/{areaId}/heating-schedule")
     fun replaceHeatingSchedule(
         @PathVariable areaId: UUID,
-        @RequestBody request: HeatingScheduleRequest
+        @RequestBody request: HeatingScheduleRequest,
+        httpRequest: HttpServletRequest
     ): ResponseEntity<Any> {
         val (intervals, defaultTemperature) = try {
             val domainIntervals = request.intervals.map {
@@ -108,11 +111,14 @@ class AreaHeatingScheduleController(
                 when (failure) {
                     OverlappingIntervals -> {
                         val problem = ProblemDetail.forStatusAndDetail(
-                            UNPROCESSABLE_ENTITY,
+                            UNPROCESSABLE_CONTENT,
                             "The provided heating intervals overlap."
                         )
                         problem.title = "Overlapping Intervals"
-                        status(UNPROCESSABLE_ENTITY).body(problem)
+                        // Spring Framework 7 leaves type and instance null unless the code sets them.
+                        problem.type = URI.create("about:blank")
+                        problem.instance = URI.create(httpRequest.requestURI)
+                        status(UNPROCESSABLE_CONTENT).body(problem)
                     }
                     is AreaNotFound -> status(NOT_FOUND)
                         .body(MessageResponse("Area with id '$areaId' is missing!"))

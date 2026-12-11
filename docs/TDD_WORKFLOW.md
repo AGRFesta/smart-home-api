@@ -34,7 +34,7 @@ The project has three distinct test layers. Use the right one for the right scop
 
 | Level | Annotation / Base class | Scope | When to use |
 |---|---|---|---|
-| **Unit** | plain JUnit5 + in-memory fakes of the outbound ports | Single class in isolation | Domain logic, value objects, pure functions |
+| **Unit** | plain JUnit 6 + in-memory fakes of the outbound ports | Single class in isolation | Domain logic, value objects, pure functions |
 | **MVC Slice** | `@WebMvcTest` + `@Import(SecurityConfig::class)` | Controller + Spring Security only | HTTP mapping, request validation, auth, error responses |
 | **Persistence Slice** | extends `AbstractDaoJdbcImplTest` (`@JdbcTest`) | JDBC layer + real Postgres via Testcontainers | Outbound adapter (DAO) behaviour, SQL queries, error mapping |
 | **Integration** | extends `AbstractIntegrationTest` | Full Spring context + real Postgres + real Redis | Verify wiring between all components. One test per flow covering the happy path. |
@@ -45,7 +45,7 @@ The project has three distinct test layers. Use the right one for the right scop
   port, as the rule "State over interactions" above prescribes. [MockK](https://mockk.io/) replaces
   a collaborator only where that rule admits interaction verification, and stubs a read-only port
   with one method, such as `TimeProvider` or `RandomGenerator`.
-- **Test doubles in slice and integration tests:** [SpringMockK](https://github.com/Ninja-Squad/springmockk) (`@MockkBean`, `@SpykBean`).
+- **Test doubles in slice and integration tests:** [SpringMockK](https://github.com/Ninja-Squad/springmockk) (`@MockkBean`, `@MockkSpyBean`).
 - **HTTP testing (integration):** [RestAssured](https://rest-assured.io/).
 - **HTTP testing (slice):** Spring `MockMvc`.
 - **Infrastructure:** [Testcontainers](https://testcontainers.com/).
@@ -89,7 +89,7 @@ the adapter. When a case passes on one side and fails on the other, the build fa
   adapter reads, and has no `given…` method for the environment.
 - **The contract covers the domain outcomes:** found, missing, conflict, round trip. The infrastructure
   failures stay out of it, because each side simulates them differently: the fake with
-  `given…Fails()`, the adapter with a `@SpykBean` that throws a `DataAccessException`. They are tested
+  `given…Fails()`, the adapter with a `@MockkSpyBean` that throws a `DataAccessException`. They are tested
   in the adapter test and in the tests of the fake.
 - **A case is written once.** An adapter test that verifies a domain outcome moves to the contract; it
   is not copied.

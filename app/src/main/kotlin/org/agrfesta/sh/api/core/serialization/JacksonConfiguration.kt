@@ -20,7 +20,7 @@ class JacksonConfiguration {
     fun objectMapper(): ObjectMapper = jacksonObjectMapper().apply {
         configure(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS, true)
         configure(SerializationFeature.WRITE_DATE_TIMESTAMPS_AS_NANOSECONDS, false)
-        configure(SerializationFeature.WRITE_BIGDECIMAL_AS_PLAIN, true)
+        configure(JsonGenerator.Feature.WRITE_BIGDECIMAL_AS_PLAIN, true)
         configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
         registerModule(JavaTimeModule())
         registerModule(

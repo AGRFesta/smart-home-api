@@ -1,8 +1,8 @@
 # Smart Home API
 
 [![Version](https://img.shields.io/badge/version-1.1.0-blue.svg)](https://semver.org)
-[![Kotlin](https://img.shields.io/badge/Kotlin-2.1.21-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-3.5.15-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
+[![Kotlin](https://img.shields.io/badge/Kotlin-2.4.21-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2.0-6DB33F?logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
 [![Arrow](https://img.shields.io/badge/Arrow-1.2.4-E91E63)](https://arrow-kt.io)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-lightblue?logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![Redis](https://img.shields.io/badge/Redis-red?logo=redis&logoColor=white)](https://redis.io)
@@ -46,8 +46,8 @@ For the full picture, see **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** (laye
 
 ## Tech Stack
 
-- **Language:** Kotlin 2.1 (JVM 21)
-- **Framework:** Spring Boot 3.5
+- **Language:** Kotlin 2.4 (JVM 21)
+- **Framework:** Spring Boot 4.2
 - **Functional core:** Arrow (`Either`-based error handling)
 - **Database:** PostgreSQL (JDBC / Spring Data JDBC — no JPA)
 - **Migrations:** Flyway
@@ -55,7 +55,7 @@ For the full picture, see **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** (laye
 - **HTTP Client:** Ktor (provider integrations)
 - **Build:** Gradle (multi-module, version catalog)
 - **Containerization:** Docker
-- **Testing:** JUnit 5, Kotest (+ Property), RestAssured, MockK, Testcontainers, ArchUnit, PITest
+- **Testing:** JUnit 6, Kotest (+ Property), RestAssured, MockK, Testcontainers, ArchUnit, PITest
 
 ## Module Structure
 

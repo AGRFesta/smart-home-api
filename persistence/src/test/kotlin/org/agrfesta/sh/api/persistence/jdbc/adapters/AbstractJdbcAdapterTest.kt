@@ -1,7 +1,7 @@
 package org.agrfesta.sh.api.persistence.jdbc.adapters
 
 import com.ninjasquad.springmockk.MockkBean
-import com.ninjasquad.springmockk.SpykBean
+import com.ninjasquad.springmockk.MockkSpyBean
 import org.agrfesta.sh.api.CleanSmartHomeDatabase
 import org.agrfesta.sh.api.TestContainersConfig
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
@@ -17,9 +17,10 @@ import org.agrfesta.sh.api.persistence.jdbc.repositories.SensorsAssignmentsJdbcR
 import org.agrfesta.sh.api.persistence.jdbc.repositories.SensorsHistoryDataJdbcRepository
 import org.agrfesta.sh.api.persistence.jdbc.repositories.TemperatureIntervalRepository
 import org.agrfesta.sh.api.persistence.jdbc.repositories.TemperatureSettingRepository
-import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase
-import org.springframework.boot.test.autoconfigure.jdbc.JdbcTest
+import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
+import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest
 import org.springframework.context.annotation.Import
+import org.springframework.test.context.junit.jupiter.SpringExtensionConfig
 
 @JdbcTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
@@ -53,20 +54,23 @@ import org.springframework.context.annotation.Import
     SensorsHistoryDataJdbcRepository::class
 )
 @CleanSmartHomeDatabase
+// Injects the enclosing instance of a @Nested class under its own class name, so the transaction
+// proxy creator, which @JdbcTest's @Transactional triggers, leaves the test instance unproxied.
+@SpringExtensionConfig(useTestClassScopedExtensionContext = true)
 abstract class AbstractJdbcAdapterTest {
 
-    @SpykBean protected lateinit var areasRepo: AreasJdbcRepository
-    @SpykBean protected lateinit var devicesRepo: DevicesJdbcRepository
-    @SpykBean protected lateinit var alertsRepo: AlertsJdbcRepository
-    @SpykBean protected lateinit var notificationsRepo: NotificationsJdbcRepository
-    @SpykBean protected lateinit var sensorsAssignmentsRepo: SensorsAssignmentsJdbcRepository
-    @SpykBean protected lateinit var actuatorsAssignmentsRepo: ActuatorsAssignmentsJdbcRepository
-    @SpykBean protected lateinit var tempSettingsRepo: TemperatureSettingRepository
-    @SpykBean protected lateinit var tempIntervalsRepo: TemperatureIntervalRepository
-    @SpykBean protected lateinit var areasWithDevicesRepo: AreasWithDevicesJdbcRepository
-    @SpykBean protected lateinit var deviceViewRepo: DeviceViewJdbcRepository
-    @SpykBean protected lateinit var propertyRepo: PropertyJdbcRepository
-    @SpykBean protected lateinit var historyDataRepository: SensorsHistoryDataJdbcRepository
+    @MockkSpyBean protected lateinit var areasRepo: AreasJdbcRepository
+    @MockkSpyBean protected lateinit var devicesRepo: DevicesJdbcRepository
+    @MockkSpyBean protected lateinit var alertsRepo: AlertsJdbcRepository
+    @MockkSpyBean protected lateinit var notificationsRepo: NotificationsJdbcRepository
+    @MockkSpyBean protected lateinit var sensorsAssignmentsRepo: SensorsAssignmentsJdbcRepository
+    @MockkSpyBean protected lateinit var actuatorsAssignmentsRepo: ActuatorsAssignmentsJdbcRepository
+    @MockkSpyBean protected lateinit var tempSettingsRepo: TemperatureSettingRepository
+    @MockkSpyBean protected lateinit var tempIntervalsRepo: TemperatureIntervalRepository
+    @MockkSpyBean protected lateinit var areasWithDevicesRepo: AreasWithDevicesJdbcRepository
+    @MockkSpyBean protected lateinit var deviceViewRepo: DeviceViewJdbcRepository
+    @MockkSpyBean protected lateinit var propertyRepo: PropertyJdbcRepository
+    @MockkSpyBean protected lateinit var historyDataRepository: SensorsHistoryDataJdbcRepository
 
     @MockkBean protected lateinit var timeProvider: TimeProvider
 }

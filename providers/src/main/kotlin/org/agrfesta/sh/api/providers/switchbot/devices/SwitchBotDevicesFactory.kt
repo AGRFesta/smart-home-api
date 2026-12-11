@@ -17,7 +17,7 @@ class SwitchBotDevicesFactory(
     override val provider = Provider.SWITCHBOT
 
     override fun createDevice(record: Device): DeviceDriver =
-        if (record.model?.value == SwitchBotDeviceType.HUB_MINI.model) {
+        if (record.model.value == SwitchBotDeviceType.HUB_MINI.model) {
             SwitchBotMiniHub(record.uuid, record.deviceProviderId)
         } else {
             SwitchBotMeter(record.uuid, record.provider, record.deviceProviderId, client)

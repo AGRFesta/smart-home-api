@@ -3,7 +3,7 @@ package org.agrfesta.sh.api
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
-import org.testcontainers.containers.PostgreSQLContainer
+import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import com.redis.testcontainers.RedisContainer
 
@@ -23,7 +23,7 @@ class TestContainersConfig {
         /** Executions of a statement after which pgjdbc switches to a server-side prepared statement and binary reads. */
         const val PREPARE_THRESHOLD = 5
 
-        val postgres = PostgreSQLContainer<Nothing>(
+        val postgres = PostgreSQLContainer(
             DockerImageName.parse("timescale/timescaledb:latest-pg16")
                 .asCompatibleSubstituteFor("postgres")
         ).apply {
@@ -38,7 +38,7 @@ class TestContainersConfig {
 
     @Bean
     @ServiceConnection
-    fun postgresContainer(): PostgreSQLContainer<*> = postgres
+    fun postgresContainer(): PostgreSQLContainer = postgres
 
     @Bean
     @ServiceConnection
