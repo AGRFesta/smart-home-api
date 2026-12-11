@@ -19,7 +19,6 @@ import org.agrfesta.sh.api.utils.LoggerDelegate
 import org.springframework.dao.DataAccessException
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.util.*
 
 @Service
@@ -28,36 +27,6 @@ class TemperatureSettingsJdbcAdapter(
     private val tempIntervalsRepo: TemperatureIntervalRepository
 ) : TemperatureSettingsRepository {
     private val logger by LoggerDelegate()
-
-    override fun existsByAreaId(areaId: UUID): Either<HeatingScheduleRepositoryError, Boolean> = try {
-        tempSettingsRepository.existsSettingByAreaId(areaId).right()
-    } catch (e: DataAccessException) {
-        logger.error("Failed to check temperature setting existence for area '$areaId'", e)
-        HeatingScheduleRepositoryError.left()
-    }
-
-    override fun persistAreaTemperatureSetting(setting: AreaTemperatureSetting):
-        Either<TemperatureSettingCreationFailure, Unit> {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) {
-            logger.error("persistAreaTemperatureSetting must be called within an active transaction")
-            return HeatingScheduleRepositoryError.left()
-        }
-        return try {
-            tempSettingsRepository.save(
-                TemperatureSettingEntity(
-                    areaUuid = setting.areaId,
-                    defaultTemperature = setting.defaultTemperature.value
-                )
-            )
-            saveIntervalsOf(setting)
-            Unit.right()
-        } catch (_: AreaNotFoundException) {
-            AreaNotFound(setting.areaId).left()
-        } catch (e: DataAccessException) {
-            logger.error("Failed to persist temperature setting for area '${setting.areaId}'", e)
-            HeatingScheduleRepositoryError.left()
-        }
-    }
 
     @Transactional
     override fun createSetting(setting: AreaTemperatureSetting): Either<TemperatureSettingCreationFailure, Unit> = try {
