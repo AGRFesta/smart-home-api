@@ -19,6 +19,7 @@ import org.agrfesta.sh.api.core.domain.failures.AcSettingsStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
 import org.agrfesta.sh.api.core.domain.failures.InvalidAcSetting
 import org.agrfesta.sh.api.core.domain.failures.NotAnAirConditioner
+import org.agrfesta.sh.api.core.serialization.JacksonConfiguration
 import org.agrfesta.sh.api.security.SecurityConfig
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
@@ -33,7 +34,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
 
 @WebMvcTest(AirConditionerController::class)
-@Import(SecurityConfig::class)
+@Import(SecurityConfig::class, JacksonConfiguration::class)
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @ActiveProfiles("test")
 class AirConditionerPatchControllerMvcSliceTest(
@@ -90,6 +91,23 @@ class AirConditionerPatchControllerMvcSliceTest(
 
         // Then
         verify(exactly = 1) { setAcSettingsUseCase.execute(deviceId, expectedUpdate) }
+    }
+
+    @Test fun `setAcSettings() ignores a field the request does not declare`() {
+        // Given
+        val deviceId = UUID.randomUUID()
+        every { setAcSettingsUseCase.execute(deviceId, AcSettingsUpdate(power = AcPowerCommand.ON)) } returns
+            Unit.right()
+
+        // When
+        val result = mockMvc.perform(
+            patch("/devices/{uuid}/air-conditioner", deviceId).authenticated()
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"power":"ON","foo":1}"""),
+        )
+
+        // Then: an unknown request field is ignored, never rejected (docs/api/API_INDEX.md)
+        result.andExpect(status().isNoContent)
     }
 
     @Test fun `setAcSettings() returns 400 when no field is provided`() {

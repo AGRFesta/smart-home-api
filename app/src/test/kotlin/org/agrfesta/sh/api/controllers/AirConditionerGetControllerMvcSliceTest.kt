@@ -4,6 +4,7 @@ import arrow.core.left
 import arrow.core.right
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.ninjasquad.springmockk.MockkBean
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import org.agrfesta.sh.api.core.application.ports.inbounds.devices.GetAcStateUseCase
@@ -17,6 +18,7 @@ import org.agrfesta.sh.api.core.domain.failures.AcProviderFailure
 import org.agrfesta.sh.api.core.domain.failures.AcStateStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.DeviceNotFound
 import org.agrfesta.sh.api.core.domain.failures.NotAnAirConditioner
+import org.agrfesta.sh.api.core.serialization.JacksonConfiguration
 import org.agrfesta.sh.api.security.SecurityConfig
 import org.hamcrest.CoreMatchers.nullValue
 import org.junit.jupiter.api.Test
@@ -32,7 +34,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import java.util.UUID
 
 @WebMvcTest(AirConditionerController::class)
-@Import(SecurityConfig::class)
+@Import(SecurityConfig::class, JacksonConfiguration::class)
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @ActiveProfiles("test")
 class AirConditionerGetControllerMvcSliceTest(
@@ -66,6 +68,30 @@ class AirConditionerGetControllerMvcSliceTest(
             .andExpect(jsonPath("$.mode").value("COOL"))
             .andExpect(jsonPath("$.targetTemperature").value(26))
             .andExpect(jsonPath("$.fanSpeed").value("LOW"))
+    }
+
+    @Test fun `getAcState() writes a whole target temperature without exponential notation`() {
+        // Given: Temperature.of strips the trailing zeros, so 20 °C is the BigDecimal 2E+1
+        val deviceId = UUID.randomUUID()
+        val state = AcState(
+            power = ActuatorStatus.ON,
+            mode = AcMode.COOL,
+            targetTemperature = Temperature.of("20"),
+            fanSpeed = AcFanSpeed.LOW,
+        )
+        every { getAcStateUseCase.execute(deviceId) } returns state.right()
+
+        // When
+        val responseBody = mockMvc.perform(get("/devices/{uuid}/air-conditioner", deviceId).authenticated())
+            .andExpect(status().isOk)
+            .andReturn().response.contentAsString
+
+        // Then
+        val targetTemperature = objectMapper.readTree(responseBody)["targetTemperature"]
+        withClue("targetTemperature should be written as the integer 20, not as 2E+1") {
+            targetTemperature.isIntegralNumber shouldBe true
+            targetTemperature.intValue() shouldBe 20
+        }
     }
 
     @Test fun `getAcState() serializes an unknown state as UNDEFINED power and null fields`() {
