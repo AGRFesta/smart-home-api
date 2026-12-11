@@ -5,6 +5,7 @@ import arrow.core.right
 import com.fasterxml.jackson.core.type.TypeReference
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.ninjasquad.springmockk.MockkBean
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -14,6 +15,7 @@ import org.agrfesta.sh.api.core.application.ports.inbounds.alerts.GetAlertsUseCa
 import org.agrfesta.sh.api.core.domain.alerts.Alert
 import org.agrfesta.sh.api.core.domain.alerts.AlertStatus
 import org.agrfesta.sh.api.core.domain.failures.AlertRepositoryError
+import org.agrfesta.sh.api.core.serialization.JacksonConfiguration
 import org.agrfesta.sh.api.domain.anAlert
 import org.agrfesta.sh.api.security.SecurityConfig
 import org.junit.jupiter.api.Test
@@ -29,7 +31,7 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 
 @WebMvcTest(AlertsController::class)
-@Import(SecurityConfig::class)
+@Import(SecurityConfig::class, JacksonConfiguration::class)
 @TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
 @ActiveProfiles("test")
 class AlertsGetControllerMvcSliceTest(
@@ -72,6 +74,26 @@ class AlertsGetControllerMvcSliceTest(
         val response: List<AlertResponse> =
             objectMapper.readValue(responseBody, object : TypeReference<List<AlertResponse>>() {})
         response.shouldContainExactly(alert.toResponse())
+    }
+
+    @Test fun `getAlerts() writes openedAt as an integer number of Unix epoch seconds`() {
+        // Given
+        val alert = anAlert(openedAt = Instant.parse("2024-06-15T14:05:38.750Z"))
+        every { getAlertsUseCase.execute(any()) } returns listOf(alert).right()
+
+        // When
+        val responseBody = mockMvc.perform(get("/alerts").authenticated())
+            .andExpect(status().isOk)
+            .andReturn().response.contentAsString
+
+        // Then
+        val openedAt = objectMapper.readTree(responseBody)[0]["openedAt"]
+        withClue("openedAt should be an integer number, not a string (docs/api/alerts.md)") {
+            openedAt.isIntegralNumber shouldBe true
+        }
+        withClue("openedAt should be the epoch seconds of the opening, the milliseconds dropped") {
+            openedAt.longValue() shouldBe 1_718_460_338L
+        }
     }
 
     @Test fun `getAlerts() without a status param invokes the use case with null leaving the default to the service`() {
