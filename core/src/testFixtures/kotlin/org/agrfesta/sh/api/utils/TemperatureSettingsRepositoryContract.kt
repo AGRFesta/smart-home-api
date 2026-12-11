@@ -175,35 +175,6 @@ abstract class TemperatureSettingsRepositoryContract {
         sut.deleteAreaSetting(UUID.randomUUID()).shouldBeRight()
     }
 
-    // existsByAreaId()
-
-    @Test
-    fun `existsByAreaId() Returns false when no setting exists for area`() {
-        val areaId = storedArea()
-
-        sut.existsByAreaId(areaId)
-            .shouldBeRight()
-            .shouldBe(false)
-    }
-
-    @Test
-    fun `existsByAreaId() Returns true when setting exists for area`() {
-        val areaId = storedArea()
-        sut.createSetting(anAreaTemperatureSetting(areaId = areaId, temperatureSchedule = emptySet()))
-            .shouldBeRight()
-
-        sut.existsByAreaId(areaId)
-            .shouldBeRight()
-            .shouldBe(true)
-    }
-
-    @Test
-    fun `existsByAreaId() Returns false when area does not exist in database`() {
-        sut.existsByAreaId(UUID.randomUUID())
-            .shouldBeRight()
-            .shouldBe(false)
-    }
-
     private fun storedArea(): UUID =
         anArea(name = aRandomUniqueString()).also { areas.save(it).shouldBeRight() }.uuid
 }

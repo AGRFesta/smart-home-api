@@ -43,15 +43,6 @@ class FakeTemperatureSettingsRepository(
 
     fun storedSetting(areaId: UUID): AreaTemperatureSetting? = store[areaId]
 
-    override fun existsByAreaId(areaId: UUID): Either<HeatingScheduleRepositoryError, Boolean> =
-        if (readFails) HeatingScheduleRepositoryError.left() else (areaId in store).right()
-
-    /** No test of the core calls it, and the contract does not cover it. */
-    override fun persistAreaTemperatureSetting(
-        setting: AreaTemperatureSetting
-    ): Either<TemperatureSettingCreationFailure, Unit> =
-        throw NotImplementedError("FakeTemperatureSettingsRepository does not implement persistAreaTemperatureSetting")
-
     /** A missing area wins over [givenWriteFails], as the foreign key violation does in the adapter. */
     override fun createSetting(setting: AreaTemperatureSetting): Either<TemperatureSettingCreationFailure, Unit> =
         areas.getAreaById(setting.areaId)

@@ -2,6 +2,7 @@ package org.agrfesta.sh.api
 
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.comparables.shouldBeEqualComparingTo
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.restassured.RestAssured.given
@@ -48,7 +49,7 @@ class AreaHeatingScheduleIntegrationTest(
             .extract()
             .`as`(HeatingScheduleResponse::class.java)
 
-        response.defaultTemperature shouldBe defaultTemperature.value
+        response.defaultTemperature shouldBeEqualComparingTo defaultTemperature.value
         response.intervals shouldHaveSize 2
     }
 
@@ -99,7 +100,7 @@ class AreaHeatingScheduleIntegrationTest(
             .extract()
             .`as`(HeatingScheduleResponse::class.java)
 
-        response.defaultTemperature shouldBe defaultTemperature.value
+        response.defaultTemperature shouldBeEqualComparingTo defaultTemperature.value
         response.intervals shouldHaveSize 2
 
         val saved = temperatureSettingsRepository.findAreaSetting(area.uuid).getOrNull().shouldNotBeNull()
@@ -184,7 +185,7 @@ class AreaHeatingScheduleIntegrationTest(
             .extract()
             .`as`(HeatingScheduleResponse::class.java)
 
-        response.defaultTemperature shouldBe newDefaultTemperature.value
+        response.defaultTemperature shouldBeEqualComparingTo newDefaultTemperature.value
         response.intervals shouldHaveSize 0
 
         val saved = temperatureSettingsRepository.findAreaSetting(area.uuid).getOrNull().shouldNotBeNull()
