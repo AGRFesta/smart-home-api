@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-11
+
 ### Added
 - Add `PUT /heating/enabled` to switch heating on or off; only a JSON boolean `enabled` is accepted. (#261)
 - Add `PUT /heating/strategy` to set the shared heating strategy; only `ECONOMY` or `COMFORT` is accepted, ignoring case and surrounding spaces. (#264)

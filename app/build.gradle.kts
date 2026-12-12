@@ -7,7 +7,7 @@ plugins {
 }
 
 group = "org.agrfesta.sh"
-version = "1.4.6"
+version = "1.5.0"
 
 kotlin {
     jvmToolchain(21)
