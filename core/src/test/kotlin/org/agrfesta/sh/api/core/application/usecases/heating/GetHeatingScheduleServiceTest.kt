@@ -8,11 +8,11 @@ import io.kotest.matchers.shouldBe
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRetrievalStorageFailure
+import org.agrfesta.sh.api.domain.aScheduleTemperature
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anArea
 import org.agrfesta.sh.api.utils.FakeAreasRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
-import org.agrfesta.test.mothers.aRandomTemperature
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
@@ -74,7 +74,7 @@ class GetHeatingScheduleServiceTest {
     @Test
     fun `execute() returns HeatingScheduleView with correct data when schedule exists`() {
         val areaId = UUID.randomUUID()
-        val defaultTemperature = aRandomTemperature()
+        val defaultTemperature = aScheduleTemperature()
         val interval1 = aTemperatureInterval(startTime = LocalTime.of(8, 0), endTime = LocalTime.of(10, 0))
         val interval2 = aTemperatureInterval(startTime = LocalTime.of(12, 0), endTime = LocalTime.of(14, 0))
         areasRepository.givenArea(anArea(uuid = areaId))
@@ -109,7 +109,7 @@ class GetHeatingScheduleServiceTest {
         val interval = aTemperatureInterval(days = linkedSetOf(FRIDAY, MONDAY))
         areasRepository.givenArea(anArea(uuid = areaId))
         temperatureSettingsRepository.givenSetting(
-            AreaTemperatureSetting(areaId, aRandomTemperature(), setOf(interval))
+            AreaTemperatureSetting(areaId, aScheduleTemperature(), setOf(interval))
         )
 
         // When
@@ -144,7 +144,7 @@ class GetHeatingScheduleServiceTest {
         temperatureSettingsRepository.givenSetting(
             AreaTemperatureSetting(
                 areaId = areaId,
-                defaultTemperature = aRandomTemperature(),
+                defaultTemperature = aScheduleTemperature(),
                 temperatureSchedule = linkedSetOf(sundayMorning, mondayEvening, mondayAndFridayMorning)
             )
         )
@@ -163,7 +163,7 @@ class GetHeatingScheduleServiceTest {
     @Test
     fun `execute() returns HeatingScheduleView with empty intervals when schedule has no intervals`() {
         val areaId = UUID.randomUUID()
-        val defaultTemperature = aRandomTemperature()
+        val defaultTemperature = aScheduleTemperature()
         areasRepository.givenArea(anArea(uuid = areaId))
         temperatureSettingsRepository.givenSetting(
             AreaTemperatureSetting(

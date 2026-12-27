@@ -7,14 +7,19 @@ import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.test.mothers.aDailyTime
-import org.agrfesta.test.mothers.aRandomTemperature
+import java.math.BigDecimal
+import kotlin.random.Random
+
+/** A random temperature that a heating schedule accepts: from 5 to 30 °C, both included. */
+fun aScheduleTemperature(): Temperature =
+    Temperature.of(BigDecimal.valueOf(Random.nextLong(from = 500, until = 3001), 2))
 
 /**
  * A time left out is generated different from the other one, so the interval is always valid; two equal
  * times passed explicitly still build an invalid interval.
  */
 fun aTemperatureInterval(
-    temperature: Temperature = aRandomTemperature(),
+    temperature: Temperature = aScheduleTemperature(),
     startTime: LocalTime? = null,
     endTime: LocalTime? = null,
     days: Set<DayOfWeek> = DayOfWeek.entries.toSet()
@@ -28,6 +33,6 @@ private fun LocalTime.differentFrom(other: LocalTime?): LocalTime = if (this == 
 
 fun anAreaTemperatureSetting(
     areaId: UUID = UUID.randomUUID(),
-    defaultTemperature: Temperature = aRandomTemperature(),
+    defaultTemperature: Temperature = aScheduleTemperature(),
     temperatureSchedule: Set<TemperatureInterval> = emptySet()
 ) = AreaTemperatureSetting(areaId, defaultTemperature, temperatureSchedule)

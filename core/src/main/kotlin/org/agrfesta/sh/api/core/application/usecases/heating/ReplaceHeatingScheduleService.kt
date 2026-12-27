@@ -10,6 +10,7 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefres
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.areas.HeatingScheduleView
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
+import org.agrfesta.sh.api.core.domain.areas.SCHEDULE_TEMPERATURE_RANGE
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.areas.hasOverlap
 import org.agrfesta.sh.api.core.domain.commons.Temperature
@@ -18,6 +19,7 @@ import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.OverlappingIntervals
+import org.agrfesta.sh.api.core.domain.failures.ScheduleTemperatureOutOfRange
 import org.agrfesta.sh.api.core.domain.failures.TemperatureSettingCreationFailure
 import org.springframework.stereotype.Service
 import java.util.UUID
@@ -35,6 +37,9 @@ class ReplaceHeatingScheduleService(
         defaultTemperature: Temperature,
         intervals: Collection<TemperatureInterval>
     ): Either<TemperatureSettingCreationFailure, HeatingScheduleView> {
+        if (defaultTemperature !in SCHEDULE_TEMPERATURE_RANGE) {
+            return ScheduleTemperatureOutOfRange(defaultTemperature).left()
+        }
         if (intervals.hasOverlap()) return OverlappingIntervals.left()
 
         return areasRepository.getAreaById(areaId)

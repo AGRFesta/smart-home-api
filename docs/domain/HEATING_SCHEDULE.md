@@ -66,6 +66,27 @@ interval cannot exist in the domain. The database has no constraint on the two t
 by hand with the same start and end time makes every read of that schedule return a repository error,
 the heating evaluation included.
 
+### Every temperature of a schedule is from 5 to 30 °C
+
+The limits, both included, apply to the default temperature and to the temperature of each interval. A
+schedule with one temperature outside them is rejected as a whole. The rule catches a typing error: with
+`200` in place of `20.0` the area never reaches its target, and with `2` in place of `20` the home stays
+cold.
+
+- **5 °C** still allows frost protection in an empty home. A lower limit was rejected as unsafe: the
+  hysteresis of 1 °C lets heating start only more than one degree below the target, and the pipes can be
+  colder than the air the sensor measures.
+- **30 °C** is already above the normal use of a home.
+
+The minimum does not follow the 7 °C that the Smarther thermostat uses as its setpoint when off, because
+that value belongs to the device and not to the domain. The limits belong to the schedule and not to
+`Temperature`, which also holds sensor readings and the target of an air conditioner.
+
+The constructors of `AreaTemperatureSetting` and `TemperatureInterval` apply this rule. The database has
+no constraint on the temperatures: a stored row outside the limits, whatever wrote it, makes every read
+of that schedule return a repository error, the heating evaluation included. Replacing or deleting the
+schedule through the API removes such a row.
+
 ### The days are read in the local time zone of the home
 
 The current day and time come from the `TimeProvider` outbound port, in the zone of the application

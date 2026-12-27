@@ -6,12 +6,14 @@ import org.agrfesta.sh.api.core.application.ports.inbounds.heating.GetHeatingSch
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.ReplaceHeatingScheduleUseCase
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval.Companion.INTERVAL_TIME_FORMAT
+import org.agrfesta.sh.api.core.domain.areas.scheduleTemperatureOutOfRangeMessage
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleDeletionStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRetrievalStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.OverlappingIntervals
+import org.agrfesta.sh.api.core.domain.failures.ScheduleTemperatureOutOfRange
 import org.springframework.http.HttpStatus.BAD_REQUEST
 import org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR
 import org.springframework.http.HttpStatus.NOT_FOUND
@@ -109,6 +111,8 @@ class AreaHeatingScheduleController(
         ).fold(
             { failure ->
                 when (failure) {
+                    is ScheduleTemperatureOutOfRange -> status(BAD_REQUEST)
+                        .body(MessageResponse(scheduleTemperatureOutOfRangeMessage(failure.temperature)))
                     OverlappingIntervals -> {
                         val problem = ProblemDetail.forStatusAndDetail(
                             UNPROCESSABLE_CONTENT,

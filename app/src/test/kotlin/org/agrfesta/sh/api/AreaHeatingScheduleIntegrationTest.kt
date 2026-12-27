@@ -11,11 +11,12 @@ import org.agrfesta.sh.api.controllers.HeatingScheduleResponse
 import org.agrfesta.sh.api.controllers.authenticated
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
+import org.agrfesta.sh.api.core.domain.commons.Temperature
+import org.agrfesta.sh.api.domain.aScheduleTemperature
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anArea
 import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.test.mothers.aDailyTime
-import org.agrfesta.test.mothers.aRandomTemperature
 import org.junit.jupiter.api.Test
 
 class AreaHeatingScheduleIntegrationTest(
@@ -28,7 +29,7 @@ class AreaHeatingScheduleIntegrationTest(
     @Test fun `getHeatingSchedule() returns 200 with schedule when area has a heating schedule`() {
         val area = anArea()
         areasRepository.save(area)
-        val defaultTemperature = aRandomTemperature()
+        val defaultTemperature = aScheduleTemperature()
         temperatureSettingsRepository.createSetting(
             anAreaTemperatureSetting(
                 areaId = area.uuid,
@@ -75,7 +76,7 @@ class AreaHeatingScheduleIntegrationTest(
     @Test fun `replaceHeatingSchedule() creates schedule and returns 200 with interval IDs`() {
         val area = anArea()
         areasRepository.save(area)
-        val defaultTemperature = aRandomTemperature()
+        val defaultTemperature = aScheduleTemperature()
 
         val response = given()
             .contentType(ContentType.JSON)
@@ -85,9 +86,9 @@ class AreaHeatingScheduleIntegrationTest(
                 {
                     "defaultTemperature": ${defaultTemperature.value},
                     "intervals": [
-                        {"temperature": ${aRandomTemperature().value}, "startTime": "08:00", "endTime": "10:00",
+                        {"temperature": ${aScheduleTemperature().value}, "startTime": "08:00", "endTime": "10:00",
                          "days": ["MONDAY"]},
-                        {"temperature": ${aRandomTemperature().value}, "startTime": "12:00", "endTime": "14:00",
+                        {"temperature": ${aScheduleTemperature().value}, "startTime": "12:00", "endTime": "14:00",
                          "days": ["MONDAY"]}
                     ]
                 }
@@ -165,7 +166,7 @@ class AreaHeatingScheduleIntegrationTest(
                 )
             )
         )
-        val newDefaultTemperature = aRandomTemperature()
+        val newDefaultTemperature = aScheduleTemperature()
 
         val response = given()
             .contentType(ContentType.JSON)
@@ -191,6 +192,55 @@ class AreaHeatingScheduleIntegrationTest(
         val saved = temperatureSettingsRepository.findAreaSetting(area.uuid).getOrNull().shouldNotBeNull()
         saved.defaultTemperature shouldBe newDefaultTemperature
         saved.temperatureSchedule shouldHaveSize 0
+    }
+
+    @Test fun `replaceHeatingSchedule() keeps the saved schedule when one interval of two is out of range`() {
+        // Given
+        val area = anArea()
+        areasRepository.save(area)
+        temperatureSettingsRepository.createSetting(
+            anAreaTemperatureSetting(
+                areaId = area.uuid,
+                defaultTemperature = Temperature.of("18"),
+                temperatureSchedule = emptySet()
+            )
+        )
+
+        // When
+        given()
+            .contentType(ContentType.JSON)
+            .authenticated()
+            .body(
+                """
+                {
+                    "defaultTemperature": 19,
+                    "intervals": [
+                        {"temperature": 21, "startTime": "07:00", "endTime": "09:00", "days": ["MONDAY"]},
+                        {"temperature": 200, "startTime": "18:00", "endTime": "22:00", "days": ["MONDAY"]}
+                    ]
+                }
+                """.trimIndent()
+            )
+            .`when`()
+            .put("/areas/${area.uuid}/heating-schedule")
+            .then()
+            .statusCode(400)
+        val response = given()
+            .authenticated()
+            .`when`()
+            .get("/areas/${area.uuid}/heating-schedule")
+            .then()
+            .statusCode(200)
+            .extract()
+            .`as`(HeatingScheduleResponse::class.java)
+
+        // Then
+        withClue("the default temperature should be the one saved before the rejected request") {
+            response.defaultTemperature shouldBeEqualComparingTo Temperature.of("18").value
+        }
+        withClue("no interval of the rejected request should be saved") {
+            response.intervals shouldHaveSize 0
+        }
     }
 
     // /// DELETE /areas/{areaId}/heating-schedule //////////////////////////////////////////////////////////////////////

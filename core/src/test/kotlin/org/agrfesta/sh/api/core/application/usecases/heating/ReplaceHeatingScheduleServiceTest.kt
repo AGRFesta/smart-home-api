@@ -11,14 +11,16 @@ import io.mockk.verify
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvaluationRequester
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
+import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.OverlappingIntervals
+import org.agrfesta.sh.api.core.domain.failures.ScheduleTemperatureOutOfRange
+import org.agrfesta.sh.api.domain.aScheduleTemperature
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anArea
 import org.agrfesta.sh.api.utils.FakeAreasRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
-import org.agrfesta.test.mothers.aRandomTemperature
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek
 import java.time.LocalTime
@@ -47,7 +49,7 @@ class ReplaceHeatingScheduleServiceTest {
             anIntervalOnEveryDay(LocalTime.of(9, 0), LocalTime.of(11, 0))
         )
 
-        sut.execute(areaId, aRandomTemperature(), overlapping)
+        sut.execute(areaId, aScheduleTemperature(), overlapping)
             .shouldBeLeft()
             .shouldBe(OverlappingIntervals)
 
@@ -57,12 +59,66 @@ class ReplaceHeatingScheduleServiceTest {
     }
 
     @Test
+    fun `execute() returns ScheduleTemperatureOutOfRange and keeps the previous setting for a default of 200`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        val previous = AreaTemperatureSetting(areaId, Temperature.of("18"), emptySet())
+        temperatureSettingsRepository.givenSetting(previous)
+        val outOfRange = Temperature.of("200")
+
+        // When
+        val result = sut.execute(areaId, outOfRange, emptyList())
+
+        // Then
+        result.shouldBeLeft() shouldBe ScheduleTemperatureOutOfRange(outOfRange)
+        withClue("the rejected schedule should leave the previous setting unchanged") {
+            temperatureSettingsRepository.storedSetting(areaId) shouldBe previous
+        }
+    }
+
+    @Test
+    fun `execute() returns ScheduleTemperatureOutOfRange for a default of 200 even when intervals overlap`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        val outOfRange = Temperature.of("200")
+        val overlapping = listOf(
+            anIntervalOnEveryDay(LocalTime.of(8, 0), LocalTime.of(10, 0)),
+            anIntervalOnEveryDay(LocalTime.of(9, 0), LocalTime.of(11, 0))
+        )
+
+        // When
+        val result = sut.execute(areaId, outOfRange, overlapping)
+
+        // Then
+        withClue("the temperature should be reported before the overlap") {
+            result.shouldBeLeft() shouldBe ScheduleTemperatureOutOfRange(outOfRange)
+        }
+    }
+
+    @Test
+    fun `execute() returns ScheduleTemperatureOutOfRange for a default of 200 even when the area does not exist`() {
+        // Given
+        val missingAreaId = UUID.randomUUID()
+        val outOfRange = Temperature.of("200")
+
+        // When
+        val result = sut.execute(missingAreaId, outOfRange, emptyList())
+
+        // Then
+        withClue("the temperature should be reported before the missing area") {
+            result.shouldBeLeft() shouldBe ScheduleTemperatureOutOfRange(outOfRange)
+        }
+    }
+
+    @Test
     fun `execute() Returns AreaNotFound when area does not exist`() {
         val areaId = UUID.randomUUID()
         temperatureSettingsRepository.givenWriteFails()
 
         withClue("a missing area should be reported without writing the setting, whose write fails") {
-            sut.execute(areaId, aRandomTemperature(), emptyList())
+            sut.execute(areaId, aScheduleTemperature(), emptyList())
                 .shouldBeLeft()
                 .shouldBe(AreaNotFound(areaId))
         }
@@ -74,7 +130,7 @@ class ReplaceHeatingScheduleServiceTest {
         areasRepository.givenArea(anArea(uuid = areaId))
         temperatureSettingsRepository.givenWriteFails()
 
-        sut.execute(areaId, aRandomTemperature(), emptyList())
+        sut.execute(areaId, aScheduleTemperature(), emptyList())
             .shouldBeLeft()
             .shouldBe(HeatingScheduleRepositoryError)
     }
@@ -82,7 +138,7 @@ class ReplaceHeatingScheduleServiceTest {
     @Test
     fun `execute() Returns HeatingScheduleView with correct data on success`() {
         val areaId = UUID.randomUUID()
-        val defaultTemperature = aRandomTemperature()
+        val defaultTemperature = aScheduleTemperature()
         val interval1 = anIntervalOnEveryDay(LocalTime.of(8, 0), LocalTime.of(10, 0))
         val interval2 = anIntervalOnEveryDay(LocalTime.of(12, 0), LocalTime.of(14, 0))
         areasRepository.givenArea(anArea(uuid = areaId))
@@ -118,7 +174,7 @@ class ReplaceHeatingScheduleServiceTest {
         areasRepository.givenArea(anArea(uuid = areaId))
 
         // When
-        val result = sut.execute(areaId, aRandomTemperature(), listOf(noon, morning, evening)).shouldBeRight()
+        val result = sut.execute(areaId, aScheduleTemperature(), listOf(noon, morning, evening)).shouldBeRight()
 
         // Then
         withClue("intervals should be sorted by startTime ascending") {
@@ -133,7 +189,7 @@ class ReplaceHeatingScheduleServiceTest {
         val areaId = UUID.randomUUID()
         areasRepository.givenArea(anArea(uuid = areaId))
 
-        sut.execute(areaId, aRandomTemperature(), emptyList())
+        sut.execute(areaId, aScheduleTemperature(), emptyList())
 
         verify { homeStateRefreshPublisher.publish() }
     }
@@ -144,7 +200,7 @@ class ReplaceHeatingScheduleServiceTest {
         areasRepository.givenArea(anArea(uuid = areaId))
         temperatureSettingsRepository.givenWriteFails()
 
-        sut.execute(areaId, aRandomTemperature(), emptyList())
+        sut.execute(areaId, aScheduleTemperature(), emptyList())
 
         verify(exactly = 0) { homeStateRefreshPublisher.publish() }
     }
@@ -156,7 +212,7 @@ class ReplaceHeatingScheduleServiceTest {
         areasRepository.givenArea(anArea(uuid = areaId))
 
         // When
-        sut.execute(areaId, aRandomTemperature(), emptyList())
+        sut.execute(areaId, aScheduleTemperature(), emptyList())
 
         // Then
         verify(exactly = 1) { heatingEvaluationRequester.request() }
@@ -170,7 +226,7 @@ class ReplaceHeatingScheduleServiceTest {
         temperatureSettingsRepository.givenWriteFails()
 
         // When
-        val result = sut.execute(areaId, aRandomTemperature(), emptyList())
+        val result = sut.execute(areaId, aScheduleTemperature(), emptyList())
 
         // Then
         result.shouldBeLeft().shouldBe(HeatingScheduleRepositoryError)
@@ -180,7 +236,7 @@ class ReplaceHeatingScheduleServiceTest {
     @Test
     fun `execute() Returns HeatingScheduleView with empty intervals when no intervals provided`() {
         val areaId = UUID.randomUUID()
-        val defaultTemperature = aRandomTemperature()
+        val defaultTemperature = aScheduleTemperature()
         areasRepository.givenArea(anArea(uuid = areaId))
 
         val result = sut.execute(areaId, defaultTemperature, emptyList()).shouldBeRight()
