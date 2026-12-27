@@ -8,6 +8,7 @@ import io.mockk.coEvery
 import io.restassured.RestAssured
 import org.agrfesta.sh.api.core.application.ports.outbounds.RandomGenerator
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
+import org.agrfesta.sh.api.home.SseEmitterFactory
 import org.agrfesta.sh.api.providers.hon.HonApiClient
 import org.agrfesta.sh.api.providers.switchbot.SwitchBotDevicesClient
 import org.junit.jupiter.api.BeforeEach
@@ -31,6 +32,8 @@ abstract class AbstractIntegrationTest {
     protected lateinit var randomGenerator: RandomGenerator
     @MockkSpyBean
     protected lateinit var timeProvider: TimeProvider
+    @MockkSpyBean
+    protected lateinit var sseEmitterFactory: SseEmitterFactory
     @MockkBean
     protected lateinit var switchBotDevicesClient: SwitchBotDevicesClient
 

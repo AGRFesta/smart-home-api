@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Reject with `400` a `PUT /areas/{areaId}/heating-schedule` whose default temperature, or the temperature of any interval, is outside 5 to 30 °C. (#60)
 
+### Fixed
+- Fix a client of `GET /home/stream` that stops reading, or a stream update that throws, delaying or interrupting the operation that changed the home state, such as the OFF commands of `PUT /heating/enabled`; the stream now sends its updates and keep-alives on its own thread. (#175)
+- Fix `GET /home/stream` sending an older dashboard after a newer one when two changes are close together, and missing a change that occurs while a client connects. (#175)
+
 ## [1.5.0] - 2026-12-11
 
 ### Added

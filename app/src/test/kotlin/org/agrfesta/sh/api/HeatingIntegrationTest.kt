@@ -6,11 +6,13 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.mockk.every
 import io.restassured.RestAssured
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
 import io.restassured.path.json.JsonPath
 import kotlinx.coroutines.runBlocking
+import org.agrfesta.sh.api.controllers.HomeDashboardResponse
 import org.agrfesta.sh.api.controllers.authenticated
 import org.agrfesta.sh.api.core.application.ports.outbounds.Cache
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.ActuatorsAssignmentsRepository
@@ -23,19 +25,24 @@ import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.COMFORT
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.ECONOMY
 import org.agrfesta.sh.api.domain.anActuatorProviderData
 import org.agrfesta.sh.api.domain.anArea
+import org.agrfesta.sh.api.home.HomeStreamBroadcaster
 import org.agrfesta.sh.api.persistence.jdbc.repositories.PropertyJdbcRepository
 import org.agrfesta.sh.api.providers.netatmo.NetatmoClientAsserter
 import org.agrfesta.sh.api.providers.netatmo.NetatmoService.Companion.NETATMO_ACCESS_TOKEN_CACHE_KEY
 import org.agrfesta.test.mothers.aJsonNode
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.junit.jupiter.api.Test
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import java.io.IOException
 import java.math.BigDecimal
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse.BodyHandlers
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class HeatingIntegrationTest(
@@ -44,7 +51,8 @@ class HeatingIntegrationTest(
     private val devicesRepository: DevicesRepository,
     private val actuatorsAssignmentsRepository: ActuatorsAssignmentsRepository,
     private val netatmoClientAsserter: NetatmoClientAsserter,
-    private val cache: Cache
+    private val cache: Cache,
+    private val homeStreamBroadcaster: HomeStreamBroadcaster
 ) : AbstractIntegrationTest() {
 
     // /// setHeatingEnabled ////////////////////////////////////////////////////////////////////////////////////////////
@@ -96,6 +104,43 @@ class HeatingIntegrationTest(
         withClue("each Smarther should receive one OFF: the room setpoint at its minimum of 7") {
             runBlocking { netatmoClientAsserter.setPointTemperaturesSent() } shouldBe
                 listOf(BigDecimal("7"), BigDecimal("7"))
+        }
+    }
+
+    @Test fun `setHeatingEnabled() turns off the Smarther while the send to a stream client is blocked`() {
+        // Given
+        netatmoClientAsserter.clear()
+        cache.set(NETATMO_ACCESS_TOKEN_CACHE_KEY, aRandomUniqueString())
+        netatmoClientAsserter.givenSetStatusResponse(aJsonNode())
+        propertyRepository.upsert("heating.enabled", "true")
+        devicesRepository.create(randomGenerator.uuid(), aSmartherData()).shouldBeRight()
+        val blockedClient = BlockedEmitter()
+        every { sseEmitterFactory.create() } returns blockedClient
+        homeStreamBroadcaster.register()
+
+        try {
+            // When
+            given()
+                .authenticated()
+                .contentType(ContentType.JSON)
+                .body("""{ "enabled": false }""")
+                .`when`()
+                .put("/heating/enabled")
+                .then()
+                .statusCode(200)
+
+            // Then
+            withClue("the Smarther should receive OFF: the room setpoint at its minimum of 7") {
+                runBlocking { netatmoClientAsserter.setPointTemperaturesSent() } shouldBe listOf(BigDecimal("7"))
+            }
+            withClue("the stream update should reach the blocked client") {
+                blockedClient.sendStarted.await(5, SECONDS) shouldBe true
+            }
+            withClue("the send should still be blocked after the response") {
+                blockedClient.sendEnded.count shouldBe 1
+            }
+        } finally {
+            blockedClient.release.countDown()
         }
     }
 
@@ -183,6 +228,27 @@ class HeatingIntegrationTest(
         } finally {
             readerThread.interrupt()
             reader.close()
+        }
+    }
+
+    /**
+     * A connected client that receives the initial dashboard, then stops reading. Once released, or after ten seconds,
+     * the blocked send fails, so the broadcaster drops the client. It ignores the scheduled keep-alives, so
+     * [sendStarted] reports a dashboard update only.
+     */
+    private class BlockedEmitter : SseEmitter() {
+        val sendStarted = CountDownLatch(1)
+        val sendEnded = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        private val initialSent = AtomicBoolean(false)
+
+        override fun send(builder: SseEventBuilder) {
+            if (builder.build().none { it.data is HomeDashboardResponse }) return
+            if (initialSent.compareAndSet(false, true)) return
+            sendStarted.countDown()
+            release.await(10, SECONDS)
+            sendEnded.countDown()
+            throw IOException("client gone")
         }
     }
 

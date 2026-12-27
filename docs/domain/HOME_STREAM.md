@@ -33,6 +33,8 @@ clients where a persistent connection is not suitable (widgets, Wear OS, one-off
                                                             │ @EventListener
                                                             ▼
                                             HomeStreamBroadcaster  (inbound adapter, app)
+                                                            │ queued for the home-stream thread
+                                                            ▼
                                               GetHomeDashboardUseCase.execute()
                                                             │ broadcast
                                                             ▼
@@ -80,8 +82,11 @@ idle connections survive proxies and load balancers.
 | **Trigger lives in the core use cases, not the scheduler** | "Readings updated ⇒ home state changed" is application logic; it belongs in `FetchSensorReadingsService`, which publishes on its own success path. The `DevicesDataFetchScheduler` stays a thin driving adapter (`cron → execute()`). This keeps a single publish path driven only by the core, and naturally satisfies "polling failure ⇒ no event". |
 | **Push always, no diff** | Comparing current vs previous payload adds complexity for negligible benefit at a one-minute cadence. Clients handle idempotent updates naturally. |
 | **Full payload on every event** | Stateless and simple — the client replaces its state and never merges deltas. Payload size is acceptable for a domestic home. |
-| **Synchronous event listener** | The project enables `@EnableScheduling` but not `@EnableAsync`; the broadcast runs on the publishing thread. Broadcasting is cheap (in-memory fan-out) and avoids adding an async executor that would also change the existing scheduler's behaviour. |
-| **Thread-safe emitter registry** | `HomeStreamBroadcaster` holds a `CopyOnWriteArrayList<SseEmitter>` because the polling thread and HTTP request threads access it concurrently; iteration during broadcast tolerates concurrent removal of dropped emitters. |
+| **Updates and keep-alives run on a dedicated thread** | A send blocks when a client stays connected but stops reading. On the publishing thread, that client would delay the OFF commands of a heating disable, and every operation of the single scheduler thread. The listener and the keep-alive therefore only queue a task for the `home-stream` thread of `HomeStreamBroadcaster`. |
+| **One thread, not a pool** | The thread reads the dashboard and sends it before it takes the next task, so its updates reach a client in the order they were read. The initial event is the exception: the request thread reads it, so a client that connects during an update can receive an older dashboard after the initial one. The next update corrects it. The cost of one thread: a blocked client delays the updates and keep-alives of the other clients until its send fails. |
+| **Private executor, not `@Async`** | ❗️ Enabling `@EnableAsync` would activate the `@Async` annotations of the schedulers, and two runs of the same operation could overlap. |
+| **A client is registered before its initial dashboard is read** | A change that occurs during the read is then broadcast to that client too. The broadcast waits on the lock of the emitter, so the client receives the initial event first. |
+| **Thread-safe emitter registry** | `HomeStreamBroadcaster` holds a `CopyOnWriteArrayList<SseEmitter>` because the `home-stream` thread and HTTP request threads access it concurrently; iteration during broadcast tolerates concurrent removal of dropped emitters. |
 | **`GET /home` retained** | The one-shot snapshot stays for clients where a persistent connection is unsuitable. |
 
 ---
@@ -90,6 +95,10 @@ idle connections survive proxies and load balancers.
 
 - **Dashboard fetch fails** (`GetHomeDashboardUseCase` returns `Left`): nothing is sent for that event; clients keep
   their last state.
+- **Dashboard fetch throws**: the exception is logged and nothing is sent for that event. The operation that published
+  the event is not affected, and the next event is processed as usual.
+- **Application stops**: the queued updates live in memory and are lost. An update published during the stop is
+  discarded without an exception. A client that reconnects receives the current dashboard.
 - **Client disconnected / emitter timed out**: the failing `send` is caught and that emitter is removed from the
   registry; the broadcast continues to the remaining clients.
 - **Emitter timeout**: configurable via `home.stream.emitter-timeout-ms` (default one hour).
