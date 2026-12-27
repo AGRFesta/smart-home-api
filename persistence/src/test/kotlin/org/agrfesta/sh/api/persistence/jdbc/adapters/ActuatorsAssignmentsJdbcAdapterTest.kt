@@ -85,7 +85,9 @@ class ActuatorsAssignmentsJdbcAdapterTest : AbstractJdbcAdapterTest() {
     fun `unassign() Returns AssignmentRepositoryError when a DataAccessException is thrown`() {
         val areaId = UUID.randomUUID()
         val actuatorId = UUID.randomUUID()
-        every { actuatorsAssignmentsRepo.findByDevice(actuatorId) } throws object : DataAccessException("DB failure") {}
+        every {
+            actuatorsAssignmentsRepo.deleteAssignment(areaId, actuatorId)
+        } throws object : DataAccessException("DB failure") {}
 
         sut.unassign(areaId, actuatorId)
             .shouldBeLeft()

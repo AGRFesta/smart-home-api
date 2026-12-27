@@ -47,7 +47,8 @@ class SensorsAssignmentsJdbcRepository(
         }
     }
 
-    fun disconnectSensor(areaId: UUID, deviceId: UUID) {
+    /** Returns the number of updated rows: zero when the device has no active assignment to the area. */
+    fun disconnectSensor(areaId: UUID, deviceId: UUID): Int {
         val sql = """
             UPDATE smart_home.sensor_assignment
             SET disconnected_on = :disconnectedOn
@@ -58,7 +59,7 @@ class SensorsAssignmentsJdbcRepository(
             "deviceUuid" to deviceId,
             "disconnectedOn" to Timestamp.from(timeProvider.now())
         )
-        jdbcTemplate.update(sql, params)
+        return jdbcTemplate.update(sql, params)
     }
 
     fun deleteAll(): Int = jdbcTemplate.update("DELETE FROM smart_home.sensor_assignment", emptyMap<String, Any>())

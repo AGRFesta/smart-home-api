@@ -44,12 +44,13 @@ class ActuatorsAssignmentsJdbcRepository(
         }
     }
 
-    fun deleteAssignment(areaId: UUID, deviceId: UUID) {
+    /** Returns the number of deleted rows: zero when the device is not assigned to the area. */
+    fun deleteAssignment(areaId: UUID, deviceId: UUID): Int {
         val sql = """
             DELETE FROM smart_home.actuator_assignment
             WHERE area_uuid = :areaUuid AND device_uuid = :deviceUuid
         """
-        jdbcTemplate.update(sql, mapOf("areaUuid" to areaId, "deviceUuid" to deviceId))
+        return jdbcTemplate.update(sql, mapOf("areaUuid" to areaId, "deviceUuid" to deviceId))
     }
 
     fun findByDevice(deviceUuid: UUID): Collection<ActuatorAssignmentEntity> = jdbcTemplate.query(

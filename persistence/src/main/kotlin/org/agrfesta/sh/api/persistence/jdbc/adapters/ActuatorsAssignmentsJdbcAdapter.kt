@@ -44,13 +44,8 @@ class ActuatorsAssignmentsJdbcAdapter(
     }
 
     override fun unassign(areaId: UUID, actuatorId: UUID): Either<ActuatorUnassignFailure, Unit> = try {
-        actuatorsAssignmentsJdbcRepository.findByDevice(actuatorId)
-            .firstOrNull { it.areaUuid == areaId }
-            ?.let {
-                actuatorsAssignmentsJdbcRepository.deleteAssignment(areaId, actuatorId)
-                Unit.right()
-            }
-            ?: ActuatorNotAssigned.left()
+        val deletedRows = actuatorsAssignmentsJdbcRepository.deleteAssignment(areaId, actuatorId)
+        if (deletedRows == 0) ActuatorNotAssigned.left() else Unit.right()
     } catch (e: DataAccessException) {
         logger.error("Unexpected persistence error during actuator unassignment", e)
         AssignmentRepositoryError.left()
