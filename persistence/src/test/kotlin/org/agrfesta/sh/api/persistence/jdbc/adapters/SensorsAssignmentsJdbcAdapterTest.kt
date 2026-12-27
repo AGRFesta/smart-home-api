@@ -95,7 +95,9 @@ class SensorsAssignmentsJdbcAdapterTest : AbstractJdbcAdapterTest() {
     fun `unassign() Returns AssignmentRepositoryError when a DataAccessException is thrown`() {
         val areaId = UUID.randomUUID()
         val sensorId = UUID.randomUUID()
-        every { sensorsAssignmentsRepo.findByDevice(sensorId) } throws object : DataAccessException("DB failure") {}
+        every {
+            sensorsAssignmentsRepo.disconnectSensor(areaId, sensorId)
+        } throws object : DataAccessException("DB failure") {}
 
         sut.unassign(areaId, sensorId)
             .shouldBeLeft()

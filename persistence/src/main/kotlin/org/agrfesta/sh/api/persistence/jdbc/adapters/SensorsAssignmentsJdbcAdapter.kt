@@ -46,14 +46,8 @@ class SensorsAssignmentsJdbcAdapter(
     }
 
     override fun unassign(areaId: UUID, sensorId: UUID): Either<SensorUnassignFailure, Unit> = try {
-        sensorsAssignmentsJdbcRepository.findByDevice(sensorId)
-            .filter { it.disconnectedOn == null && it.areaUuid == areaId }
-            .firstOrNull()
-            ?.let {
-                sensorsAssignmentsJdbcRepository.disconnectSensor(areaId, sensorId)
-                Unit.right()
-            }
-            ?: SensorNotAssigned.left()
+        val disconnectedRows = sensorsAssignmentsJdbcRepository.disconnectSensor(areaId, sensorId)
+        if (disconnectedRows == 0) SensorNotAssigned.left() else Unit.right()
     } catch (e: DataAccessException) {
         logger.error("Unexpected persistence error during sensor unassignment", e)
         AssignmentRepositoryError.left()

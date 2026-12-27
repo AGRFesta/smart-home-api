@@ -109,6 +109,21 @@ abstract class ActuatorsAssignmentsRepositoryContract {
             .shouldBeLeft() shouldBe ActuatorNotAssigned
     }
 
+    @Test
+    fun `unassign() Returns ActuatorNotAssigned and keeps the assignment when actuator is assigned to another area`() {
+        val areaId = storedArea()
+        val anotherAreaId = storedArea()
+        val actuatorId = storedActuator()
+        sut.assign(anotherAreaId, actuatorId).shouldBeRight()
+
+        sut.unassign(areaId, actuatorId)
+            .shouldBeLeft() shouldBe ActuatorNotAssigned
+
+        withClue("the actuator should stay assigned to the other area") {
+            sut.assign(anotherAreaId, actuatorId).shouldBeLeft() shouldBe SameAreaAssignment
+        }
+    }
+
     private fun storedArea(): UUID =
         anArea(name = aRandomUniqueString()).also { areas.save(it).shouldBeRight() }.uuid
 
