@@ -10,6 +10,19 @@ import java.util.*
 private const val MINUTES_IN_A_DAY = 24 * 60
 private const val MINUTES_IN_A_WEEK = 7 * MINUTES_IN_A_DAY
 
+/** The temperatures a heating schedule accepts, both ends included (see `docs/domain/HEATING_SCHEDULE.md`). */
+val SCHEDULE_TEMPERATURE_RANGE: ClosedRange<Temperature> = Temperature.of("5")..Temperature.of("30")
+
+/** States that [temperature] is outside [SCHEDULE_TEMPERATURE_RANGE], with the value and the two limits. */
+fun scheduleTemperatureOutOfRangeMessage(temperature: Temperature): String {
+    val min = SCHEDULE_TEMPERATURE_RANGE.start.value.toPlainString()
+    val max = SCHEDULE_TEMPERATURE_RANGE.endInclusive.value.toPlainString()
+    return "Invalid schedule temperature ${temperature.value.toPlainString()}, expected from $min to $max °C"
+}
+
+private fun requireScheduleTemperature(temperature: Temperature) =
+    require(temperature in SCHEDULE_TEMPERATURE_RANGE) { scheduleTemperatureOutOfRangeMessage(temperature) }
+
 /**
  * Tells whether two of these intervals are active at the same moment of the week.
  */
@@ -44,7 +57,8 @@ private fun TemperatureInterval.weekSegments(): List<WeekSegment> {
  * Represents the temperature settings for a specific area.
  *
  * @property areaId The unique identifier of the area.
- * @property defaultTemperature The default temperature to maintain when no schedule is active.
+ * @property defaultTemperature The default temperature to maintain when no schedule is active, within
+ *   [SCHEDULE_TEMPERATURE_RANGE].
  * @property temperatureSchedule A set of scheduled temperature intervals.
  */
 data class AreaTemperatureSetting(
@@ -52,6 +66,10 @@ data class AreaTemperatureSetting(
     val defaultTemperature: Temperature,
     val temperatureSchedule: Set<TemperatureInterval>
 ) {
+    init {
+        requireScheduleTemperature(defaultTemperature)
+    }
+
     /** The temperature of the interval active at [time] of [day], or [defaultTemperature] when none is. */
     fun targetTemperatureAt(day: DayOfWeek, time: LocalTime): Temperature =
         temperatureSchedule.firstNotNullOfOrNull { it.temperatureAt(day, time) }
@@ -61,7 +79,7 @@ data class AreaTemperatureSetting(
 /**
  * Defines a time interval during which a specific temperature should be maintained.
  *
- * @property temperature The target temperature for this interval.
+ * @property temperature The target temperature for this interval, within [SCHEDULE_TEMPERATURE_RANGE].
  * @property startTime The start time of the interval (inclusive).
  * @property endTime The end time of the interval (exclusive), different from [startTime]; when it precedes
  *   [startTime] the interval continues into the next morning.
@@ -77,6 +95,7 @@ data class TemperatureInterval(
     init {
         require(days.isNotEmpty()) { "An interval must declare at least one day" }
         require(startTime != endTime) { "An interval starts and ends at the same time." }
+        requireScheduleTemperature(temperature)
     }
 
     companion object {

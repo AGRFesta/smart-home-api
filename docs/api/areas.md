@@ -541,12 +541,15 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 
 | Field                     | Type       | Notes                                                                                                           |
 |---------------------------|------------|-----------------------------------------------------------------------------------------------------------------|
-| `defaultTemperature`      | `number`   | Celsius; used every day when no interval is active                                                              |
+| `defaultTemperature`      | `number`   | Celsius, from 5 to 30 included; used every day when no interval is active                                       |
 | `intervals`               | `array`    | May be empty                                                                                                    |
-| `intervals[].temperature` | `number`   | Celsius                                                                                                         |
+| `intervals[].temperature` | `number`   | Celsius, from 5 to 30 included                                                                                  |
 | `intervals[].startTime`   | `string`   | `HH:mm` format; included                                                                                        |
 | `intervals[].endTime`     | `string`   | `HH:mm` format; excluded; may cross midnight; must not equal `startTime`                                        |
 | `intervals[].days`        | `string[]` | Required; at least one of `MONDAY` … `SUNDAY`, in any case and with any surrounding spaces; repeats are ignored |
+
+Every temperature is rounded to two decimals before the check on its limits, so `30.004` is accepted
+and saved as `30`.
 
 An interval is active only on the days it declares, in the local time zone of the home. It belongs
 to the day it starts on: when `endTime` precedes `startTime` it continues into the morning after,
@@ -587,10 +590,22 @@ then by `startTime`; the `days` of each interval from `MONDAY` to `SUNDAY`, each
 | `intervals[].endTime`       | `string`   | `HH:mm`                            |
 | `intervals[].days`          | `string[]` | From `MONDAY` to `SUNDAY`          |
 
-### Response: `400 Bad Request` — invalid interval
+### Response: `400 Bad Request` — invalid temperature or interval
 
-An interval without `days`, with an empty `days`, with a `null` or a name that is not a day, with a time
-not in `HH:mm` format, or with an `endTime` equal to its `startTime`. The schedule stays unchanged.
+The request returns `400` when at least one of these conditions holds:
+
+- `defaultTemperature` or an `intervals[].temperature` is outside 5 to 30;
+- an interval has no `days`, or its `days` is empty;
+- the `days` of an interval contain `null` or a name that is not a day;
+- a `startTime` or an `endTime` is not in `HH:mm` format;
+- the `endTime` of an interval is equal to its `startTime`.
+
+The schedule stays unchanged. These errors are reported before overlapping intervals and before a
+missing area.
+
+```json
+{ "message": "Invalid schedule temperature 200, expected from 5 to 30 °C" }
+```
 
 ```json
 { "message": "Invalid day 'FUNDAY', expected one of [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]" }
@@ -628,7 +643,7 @@ not in `HH:mm` format, or with an `endTime` equal to its `startTime`. The schedu
 | Status | Condition                                         |
 |--------|---------------------------------------------------|
 | `200`  | Schedule saved; body contains the updated resource |
-| `400`  | An interval has missing, empty or invalid `days`, an invalid time, or the same start and end time |
+| `400`  | A temperature is outside 5 to 30, or an interval has missing, empty or invalid `days`, an invalid time, or the same start and end time |
 | `401`  | Missing, empty, or invalid Bearer token           |
 | `404`  | Area not found                                    |
 | `422`  | Two intervals are active at the same moment of the week |
@@ -680,9 +695,10 @@ Schedule deleted successfully. No response body.
 
 # Design notes
 
-**`PUT /areas/{areaId}/heating-schedule` returns `400` for an interval with the same start and end
-time, and `422` for overlapping intervals.** The two codes separate two kinds of error. A `400` means
-that one interval is invalid by itself, whatever the rest of the request contains: no day, a malformed
-time, a start equal to its end. A `422` means that every interval is valid by itself, but the set of
-intervals breaks a rule of the schedule. The decision behind the rule on start and end time is in
+**`PUT /areas/{areaId}/heating-schedule` returns `400` for an out-of-range temperature or an interval
+with the same start and end time, and `422` for overlapping intervals.** The two codes separate two
+kinds of error. A `400` means that one value or one interval is invalid by itself, whatever the rest of
+the request contains: a temperature outside the limits, no day, a malformed time, a start equal to its
+end. A `422` means that every value is valid by itself, but the set of intervals breaks a rule of the
+schedule. The decisions behind the temperature limits and the rule on start and end time are in
 [HEATING_SCHEDULE.md](../domain/HEATING_SCHEDULE.md).

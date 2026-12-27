@@ -33,6 +33,7 @@ import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.HomeDashboardStorageFailure
 import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.agrfesta.sh.api.domain.aDevicePrototype
+import org.agrfesta.sh.api.domain.aScheduleTemperature
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anActuator
@@ -44,7 +45,6 @@ import org.agrfesta.sh.api.utils.FakeAreasRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.agrfesta.sh.api.utils.FakeSensorsCurrentReadingsRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
-import org.agrfesta.test.mothers.aRandomTemperature
 import org.agrfesta.test.mothers.aRandomThermoHygroData
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.junit.jupiter.api.Test
@@ -359,7 +359,7 @@ class GetHomeDashboardServiceTest {
 
     @Test fun `execute() area heating targetTemperature is the interval temperature when a matching interval exists`() {
         val area = anAreaWithDevicesView(actuators = listOf(aHeater()))
-        val intervalTemp = aRandomTemperature()
+        val intervalTemp = aScheduleTemperature()
         val interval = aTemperatureInterval(
             temperature = intervalTemp,
             startTime = LocalTime.of(13, 0),

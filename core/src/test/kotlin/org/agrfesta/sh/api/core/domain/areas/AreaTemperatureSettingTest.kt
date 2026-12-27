@@ -4,7 +4,9 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import org.agrfesta.sh.api.core.domain.commons.Temperature
+import org.junit.jupiter.api.DynamicTest.dynamicTest
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
 import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.SATURDAY
@@ -38,6 +40,76 @@ class AreaTemperatureSettingTest {
             exception.message shouldBe "An interval starts and ends at the same time."
         }
     }
+
+    @TestFactory
+    fun `TemperatureInterval rejects a temperature outside 5 to 30 degrees`() = listOf("4.99", "30.01").map { value ->
+        dynamicTest("$value °C is rejected") {
+            // Given
+            val outOfRange = Temperature.of(value)
+
+            // When
+            val exception = shouldThrow<IllegalArgumentException> {
+                TemperatureInterval(outOfRange, LocalTime.of(7, 0), LocalTime.of(9, 0), setOf(MONDAY))
+            }
+
+            // Then
+            withClue("the message should contain the rejected value and the two limits") {
+                exception.message shouldBe "Invalid schedule temperature $value, expected from 5 to 30 °C"
+            }
+        }
+    }
+
+    @TestFactory
+    fun `TemperatureInterval accepts the limits 5 and 30 degrees`() = listOf("5", "30").map { value ->
+        dynamicTest("$value °C is accepted") {
+            // Given
+            val limit = Temperature.of(value)
+
+            // When
+            val interval = TemperatureInterval(limit, LocalTime.of(7, 0), LocalTime.of(9, 0), setOf(MONDAY))
+
+            // Then
+            withClue("the interval should hold the limit as its temperature") {
+                interval.temperature shouldBe limit
+            }
+        }
+    }
+
+    @TestFactory
+    fun `AreaTemperatureSetting rejects a default temperature outside 5 to 30 degrees`() =
+        listOf("4.99", "30.01").map { value ->
+            dynamicTest("$value °C is rejected") {
+                // Given
+                val outOfRange = Temperature.of(value)
+
+                // When
+                val exception = shouldThrow<IllegalArgumentException> {
+                    AreaTemperatureSetting(UUID.randomUUID(), outOfRange, emptySet())
+                }
+
+                // Then
+                withClue("the message should contain the rejected value and the two limits") {
+                    exception.message shouldBe "Invalid schedule temperature $value, expected from 5 to 30 °C"
+                }
+            }
+        }
+
+    @TestFactory
+    fun `AreaTemperatureSetting accepts a default temperature that rounds to a value from 5 to 30 degrees`() =
+        listOf("5" to "5", "30" to "30", "30.004" to "30").map { (value, held) ->
+            dynamicTest("$value °C is accepted as $held °C") {
+                // Given
+                val accepted = Temperature.of(value)
+
+                // When
+                val setting = AreaTemperatureSetting(UUID.randomUUID(), accepted, emptySet())
+
+                // Then
+                withClue("the setting should hold the default temperature rounded to two decimals") {
+                    setting.defaultTemperature shouldBe Temperature.of(held)
+                }
+            }
+        }
 
     @Test
     fun `targetTemperatureAt() returns the default temperature on a day the matching interval does not declare`() {

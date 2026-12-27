@@ -12,10 +12,10 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
+import org.agrfesta.sh.api.domain.aScheduleTemperature
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anArea
 import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
-import org.agrfesta.test.mothers.aRandomTemperature
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek.MONDAY
@@ -95,7 +95,7 @@ abstract class TemperatureSettingsRepositoryContract {
         val areaId = storedArea()
         val original = anAreaTemperatureSetting(areaId = areaId, temperatureSchedule = setOf(aTemperatureInterval()))
         sut.createSetting(original).shouldBeRight()
-        val newTemperature = aRandomTemperature()
+        val newTemperature = aScheduleTemperature()
         val replacement = anAreaTemperatureSetting(
             areaId = areaId,
             defaultTemperature = newTemperature,

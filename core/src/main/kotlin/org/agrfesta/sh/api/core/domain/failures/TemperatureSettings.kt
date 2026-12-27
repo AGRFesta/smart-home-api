@@ -1,8 +1,13 @@
 package org.agrfesta.sh.api.core.domain.failures
 
+import org.agrfesta.sh.api.core.domain.commons.Temperature
+
 sealed interface TemperatureSettingCreationFailure
 
 data object OverlappingIntervals : TemperatureSettingCreationFailure
+
+/** [temperature] is outside the limits of a heating schedule (see `docs/domain/HEATING_SCHEDULE.md`). */
+data class ScheduleTemperatureOutOfRange(val temperature: Temperature) : TemperatureSettingCreationFailure
 
 sealed interface TemperatureSettingDeletionFailure
 

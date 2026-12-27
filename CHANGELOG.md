@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - Serve the web dashboard under `/admin` on the domain of the API; every other path still reaches the backend. (#325)
 
+### Changed
+- Reject with `400` a `PUT /areas/{areaId}/heating-schedule` whose default temperature, or the temperature of any interval, is outside 5 to 30 °C. (#60)
+
 ## [1.5.0] - 2026-12-11
 
 ### Added

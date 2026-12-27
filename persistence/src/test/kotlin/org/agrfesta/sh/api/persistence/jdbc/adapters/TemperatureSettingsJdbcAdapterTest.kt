@@ -52,7 +52,7 @@ class TemperatureSettingsJdbcAdapterTest : AbstractJdbcAdapterTest() {
     // createSetting
 
     @ParameterizedTest
-    @ValueSource(strings = ["84", "84.5", "-3.25"])
+    @ValueSource(strings = ["20", "20.5", "5.25"])
     fun `createSetting() Persists a default temperature equal by value whatever the scale`(value: String) {
         every { timeProvider.now() } returns Instant.now()
         val area = anArea(name = aRandomUniqueString()).also { areasRepo.persist(it) }
@@ -64,7 +64,7 @@ class TemperatureSettingsJdbcAdapterTest : AbstractJdbcAdapterTest() {
 
         sut.createSetting(setting).shouldBeRight()
 
-        // Past PREPARE_THRESHOLD executions pgjdbc reads DOUBLE PRECISION in binary form: 84 comes back as 84.0.
+        // Past PREPARE_THRESHOLD executions pgjdbc reads DOUBLE PRECISION in binary form: 20 comes back as 20.0.
         repeat(PREPARE_THRESHOLD + 1) { tempSettingsRepo.findSettingByAreaId(area.uuid) }
         val saved = tempSettingsRepo.findSettingByAreaId(area.uuid).shouldNotBeNull()
         saved.defaultTemperature shouldBeEqualComparingTo setting.defaultTemperature.value

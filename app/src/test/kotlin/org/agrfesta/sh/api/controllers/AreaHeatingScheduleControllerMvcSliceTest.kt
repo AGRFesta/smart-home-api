@@ -18,16 +18,18 @@ import org.agrfesta.sh.api.core.application.readmodels.areas.HeatingScheduleView
 import org.agrfesta.sh.api.core.application.readmodels.areas.IntervalView
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval.Companion.INTERVAL_TIME_FORMAT
+import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleDeletionStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRetrievalStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.OverlappingIntervals
+import org.agrfesta.sh.api.core.domain.failures.ScheduleTemperatureOutOfRange
 import org.agrfesta.sh.api.core.domain.failures.TemperatureSettingCreationFailure
 import org.agrfesta.sh.api.core.serialization.JacksonConfiguration
+import org.agrfesta.sh.api.domain.aScheduleTemperature
 import org.agrfesta.sh.api.security.SecurityConfig
 import org.agrfesta.test.mothers.aDailyTime
-import org.agrfesta.test.mothers.aRandomTemperature
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
@@ -67,13 +69,13 @@ class AreaHeatingScheduleControllerMvcSliceTest(
     @Test fun `getHeatingSchedule() returns 200 with schedule when area has a heating schedule`() {
         val areaId = UUID.randomUUID()
         val returnedInterval = IntervalView(
-            temperature = aRandomTemperature(),
+            temperature = aScheduleTemperature(),
             startTime = aDailyTime(hour = 8),
             endTime = aDailyTime(hour = 22),
             days = listOf(MONDAY, FRIDAY)
         )
         val returnedSchedule = HeatingScheduleView(
-            defaultTemperature = aRandomTemperature(),
+            defaultTemperature = aScheduleTemperature(),
             intervals = listOf(returnedInterval)
         )
         every { getHeatingScheduleUseCase.execute(areaId) } returns returnedSchedule.right()
@@ -98,13 +100,13 @@ class AreaHeatingScheduleControllerMvcSliceTest(
         // Given
         val areaId = UUID.randomUUID()
         val returnedInterval = IntervalView(
-            temperature = aRandomTemperature(),
+            temperature = aScheduleTemperature(),
             startTime = aDailyTime(hour = 7),
             endTime = aDailyTime(hour = 9),
             days = listOf(MONDAY, FRIDAY)
         )
         every { getHeatingScheduleUseCase.execute(areaId) } returns
-            HeatingScheduleView(aRandomTemperature(), listOf(returnedInterval)).right()
+            HeatingScheduleView(aScheduleTemperature(), listOf(returnedInterval)).right()
 
         // When
         val responseBody: String = mockMvc.perform(
@@ -168,7 +170,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
     // /// replaceHeatingSchedule ///////////////////////////////////////////////////////////////////////////////////////
 
     @TestFactory fun `replaceHeatingSchedule() auth tests`() = authTestSupport.dynamicTestsBy {
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         put("/areas/${UUID.randomUUID()}/heating-schedule")
             .contentType("application/json")
             .content("""{"defaultTemperature": $temp, "intervals": []}""")
@@ -176,7 +178,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
 
     @Test fun `replaceHeatingSchedule() returns 422 with problem detail when intervals overlap`() {
         val areaId = UUID.randomUUID()
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns OverlappingIntervals.left()
 
         val responseBody: String = mockMvc.perform(
@@ -196,7 +198,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
     @Test fun `replaceHeatingSchedule() writes the 422 as an RFC 9457 problem detail with type about blank`() {
         // Given
         val areaId = UUID.randomUUID()
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns OverlappingIntervals.left()
 
         // When
@@ -232,9 +234,35 @@ class AreaHeatingScheduleControllerMvcSliceTest(
         }
     }
 
+    @Test fun `replaceHeatingSchedule() returns 400 when the default temperature is out of range`() {
+        // Given
+        val outOfRange = ScheduleTemperatureOutOfRange(Temperature.of("200"))
+
+        // When
+        val response = replaceExpectingBadRequest(useCaseOutcome = outOfRange.left())
+
+        // Then
+        withClue("the message should contain the rejected value and the two limits") {
+            response.message shouldBe "Invalid schedule temperature 200, expected from 5 to 30 °C"
+        }
+    }
+
+    @Test fun `replaceHeatingSchedule() returns 400 when the temperature of an interval is out of range`() {
+        // Given
+        val interval = """{"temperature": 200, "startTime": "07:00", "endTime": "09:00", "days": ["MONDAY"]}"""
+
+        // When
+        val response = replaceExpectingBadRequest(interval)
+
+        // Then
+        withClue("the message should contain the rejected value and the two limits") {
+            response.message shouldBe "Invalid schedule temperature 200, expected from 5 to 30 °C"
+        }
+    }
+
     @Test fun `replaceHeatingSchedule() returns 400 when an interval starts and ends at the same time`() {
         // Given
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         val interval = """{"temperature": $temp, "startTime": "07:00", "endTime": "07:00", "days": ["MONDAY"]}"""
 
         // When
@@ -248,7 +276,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
 
     @Test fun `replaceHeatingSchedule() returns 400 when a same-time interval follows a valid one`() {
         // Given
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         val valid = """{"temperature": $temp, "startTime": "07:00", "endTime": "09:00", "days": ["MONDAY"]}"""
         val sameTime = """{"temperature": $temp, "startTime": "07:00", "endTime": "07:00", "days": ["MONDAY"]}"""
 
@@ -263,7 +291,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
 
     @Test fun `replaceHeatingSchedule() returns 400 when a same-time interval precedes a valid one`() {
         // Given
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         val sameTime = """{"temperature": $temp, "startTime": "07:00", "endTime": "07:00", "days": ["MONDAY"]}"""
         val valid = """{"temperature": $temp, "startTime": "07:00", "endTime": "09:00", "days": ["MONDAY"]}"""
 
@@ -279,9 +307,9 @@ class AreaHeatingScheduleControllerMvcSliceTest(
     @Test fun `replaceHeatingSchedule() returns 400 when an interval declares a day that does not exist`() {
         // Given
         val areaId = UUID.randomUUID()
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns
-            HeatingScheduleView(aRandomTemperature(), emptyList()).right()
+            HeatingScheduleView(aScheduleTemperature(), emptyList()).right()
 
         // When
         val responseBody: String = mockMvc.perform(
@@ -309,7 +337,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
 
     @Test fun `replaceHeatingSchedule() returns 400 when an interval does not declare its days`() {
         // Given
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         val interval = """{"temperature": $temp, "startTime": "07:00", "endTime": "09:00"}"""
 
         // When
@@ -323,7 +351,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
 
     @Test fun `replaceHeatingSchedule() returns 400 when an interval declares no day`() {
         // Given
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         val interval = """{"temperature": $temp, "startTime": "07:00", "endTime": "09:00", "days": []}"""
 
         // When
@@ -337,7 +365,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
 
     @Test fun `replaceHeatingSchedule() returns 400 when an interval declares a null day`() {
         // Given
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         val interval = """{"temperature": $temp, "startTime": "07:00", "endTime": "09:00", "days": [null]}"""
 
         // When
@@ -352,10 +380,10 @@ class AreaHeatingScheduleControllerMvcSliceTest(
     @Test fun `replaceHeatingSchedule() passes the days to the use case whatever their case and repetitions`() {
         // Given
         val areaId = UUID.randomUUID()
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         val intervals = slot<Collection<TemperatureInterval>>()
         every { replaceHeatingScheduleUseCase.execute(any(), any(), capture(intervals)) } returns
-            HeatingScheduleView(aRandomTemperature(), emptyList()).right()
+            HeatingScheduleView(aScheduleTemperature(), emptyList()).right()
 
         // When
         mockMvc.perform(
@@ -382,10 +410,10 @@ class AreaHeatingScheduleControllerMvcSliceTest(
     @Test fun `replaceHeatingSchedule() passes the days to the use case whatever the spaces around them`() {
         // Given
         val areaId = UUID.randomUUID()
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         val intervals = slot<Collection<TemperatureInterval>>()
         every { replaceHeatingScheduleUseCase.execute(any(), any(), capture(intervals)) } returns
-            HeatingScheduleView(aRandomTemperature(), emptyList()).right()
+            HeatingScheduleView(aScheduleTemperature(), emptyList()).right()
 
         // When
         mockMvc.perform(
@@ -411,7 +439,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
 
     @Test fun `replaceHeatingSchedule() returns 404 when area is not found`() {
         val areaId = UUID.randomUUID()
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns AreaNotFound(areaId).left()
 
         val responseBody: String = mockMvc.perform(
@@ -429,7 +457,7 @@ class AreaHeatingScheduleControllerMvcSliceTest(
 
     @Test fun `replaceHeatingSchedule() returns 500 when persistence fails`() {
         val areaId = UUID.randomUUID()
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns
             HeatingScheduleRepositoryError.left()
 
@@ -448,15 +476,15 @@ class AreaHeatingScheduleControllerMvcSliceTest(
 
     @Test fun `replaceHeatingSchedule() returns 200 with updated schedule on success`() {
         val areaId = UUID.randomUUID()
-        val temp = aRandomTemperature().value
+        val temp = aScheduleTemperature().value
         val returnedInterval = IntervalView(
-            temperature = aRandomTemperature(),
+            temperature = aScheduleTemperature(),
             startTime = aDailyTime(hour = 8),
             endTime = aDailyTime(hour = 22),
             days = listOf(MONDAY, FRIDAY)
         )
         val returnedSchedule = HeatingScheduleView(
-            defaultTemperature = aRandomTemperature(),
+            defaultTemperature = aScheduleTemperature(),
             intervals = listOf(returnedInterval)
         )
         every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns returnedSchedule.right()
@@ -539,10 +567,10 @@ class AreaHeatingScheduleControllerMvcSliceTest(
     private fun replaceExpectingBadRequest(
         vararg intervals: String,
         useCaseOutcome: Either<TemperatureSettingCreationFailure, HeatingScheduleView> =
-            HeatingScheduleView(aRandomTemperature(), emptyList()).right()
+            HeatingScheduleView(aScheduleTemperature(), emptyList()).right()
     ): MessageResponse {
         every { replaceHeatingScheduleUseCase.execute(any(), any(), any()) } returns useCaseOutcome
-        val defaultTemperature = aRandomTemperature().value
+        val defaultTemperature = aScheduleTemperature().value
         val body = """{"defaultTemperature": $defaultTemperature, "intervals": [${intervals.joinToString()}]}"""
         val responseBody = mockMvc.perform(
             put("/areas/${UUID.randomUUID()}/heating-schedule")
