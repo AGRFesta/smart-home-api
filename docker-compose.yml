@@ -120,6 +120,21 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Contains its own Caddy, which only serves static files over HTTP. Why there are two: docs/ARCHITECTURE.md in pikesta-dashboard.
+  pikesta-dashboard:
+    image: "agrfesta/pikesta-dashboard:0.1.0"
+    container_name: pikesta-dashboard
+    restart: unless-stopped
+    networks:
+      - frontend
+    mem_limit: 128M
+    mem_reservation: 32M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
   caddy:
     image: "caddy:2.7-alpine"
     container_name: caddy

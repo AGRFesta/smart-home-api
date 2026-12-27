@@ -1,4 +1,8 @@
 your-domain.com {
+    # Two paths, not /admin*, which would also match /administrator.
+    @dashboard path /admin /admin/*
+    reverse_proxy @dashboard pikesta-dashboard:8080
+
     reverse_proxy smart-home-api:8080
 
     header {

@@ -95,7 +95,45 @@ The application is configured via `app/src/main/resources/application.properties
 ./gradlew :app:docker        # Build the Docker image
 ```
 
-The repository's `docker-compose.yml` describes the **production deployment** stack — the published app image behind a Caddy reverse proxy, with TimescaleDB and Redis — and expects deployment environment variables and host volume mounts. It is not a local development setup: for local work, provide your own PostgreSQL and Redis instances.
+### Deployment
+
+This repository holds the **production deployment of the whole system**, not only of the backend. `docker-compose.yml` runs the published images of the backend and of the [web dashboard](https://github.com/AGRFesta/pikesta-dashboard) behind a Caddy reverse proxy, with TimescaleDB and Redis. It expects deployment environment variables and host volume mounts. It is not a local development setup: for local work, provide your own PostgreSQL and Redis instances.
+
+Caddy sends `/admin` and every path under `/admin/` to the dashboard, and all the other paths to the backend. An endpoint of the backend under `/admin` would therefore be unreachable in production.
+
+The server needs three files in its deployment folder. Git ignores the last two, because they hold secrets and the address of the server:
+
+| File | Source |
+|---|---|
+| `docker-compose.yml` | This repository; it states the version of each component |
+| `.env` | `.env.example`, with its values filled in |
+| `caddy/Caddyfile` | `caddy/Caddyfile.example`, with the domain and the IP address of the server |
+
+To deploy a change:
+
+1. Port any change of `caddy/Caddyfile.example` and `.env.example` to the real files by hand: nothing reports a missing one.
+2. Copy the changed files to the server, from the root of the repository:
+
+   ```bash
+   scp docker-compose.yml .env <user>@<server>:<deployment-folder>/
+   scp caddy/Caddyfile <user>@<server>:<deployment-folder>/caddy/
+   ```
+
+3. On the server, in the deployment folder, start what changed. Compose recreates only the containers whose definition is different:
+
+   ```bash
+   docker compose config --quiet
+   docker compose up -d
+   ```
+
+4. If the `Caddyfile` changed, validate and reload it. `docker compose up -d` does not restart Caddy when only the content of that file changes:
+
+   ```bash
+   docker compose exec caddy caddy validate --config /etc/caddy/Caddyfile
+   docker compose exec caddy caddy reload --config /etc/caddy/Caddyfile
+   ```
+
+   If the file was edited on the server instead of copied, run `docker compose restart caddy` in place of the reload: many editors replace the file, and the running container keeps reading the old one.
 
 ### Running Tests
 

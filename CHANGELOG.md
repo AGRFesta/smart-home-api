@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- Serve the web dashboard under `/admin` on the domain of the API; every other path still reaches the backend. (#325)
+
 ## [1.5.0] - 2026-12-11
 
 ### Added
