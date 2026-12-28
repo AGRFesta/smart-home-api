@@ -4,10 +4,12 @@ import org.agrfesta.sh.api.core.domain.commons.Temperature
 
 sealed interface TemperatureSettingCreationFailure
 
-data object OverlappingIntervals : TemperatureSettingCreationFailure
+data object OverlappingIntervals : TemperatureSettingCreationFailure, HeatingProfileCreationFailure
 
 /** [temperature] is outside the limits of a heating schedule (see `docs/domain/HEATING_SCHEDULE.md`). */
-data class ScheduleTemperatureOutOfRange(val temperature: Temperature) : TemperatureSettingCreationFailure
+data class ScheduleTemperatureOutOfRange(
+    val temperature: Temperature
+) : TemperatureSettingCreationFailure, HeatingProfileCreationFailure
 
 sealed interface TemperatureSettingDeletionFailure
 

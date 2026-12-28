@@ -11,6 +11,7 @@ import org.agrfesta.sh.api.persistence.jdbc.repositories.AreasJdbcRepository
 import org.agrfesta.sh.api.persistence.jdbc.repositories.AreasWithDevicesJdbcRepository
 import org.agrfesta.sh.api.persistence.jdbc.repositories.DeviceViewJdbcRepository
 import org.agrfesta.sh.api.persistence.jdbc.repositories.DevicesJdbcRepository
+import org.agrfesta.sh.api.persistence.jdbc.repositories.HeatingProfilesJdbcRepository
 import org.agrfesta.sh.api.persistence.jdbc.repositories.NotificationsJdbcRepository
 import org.agrfesta.sh.api.persistence.jdbc.repositories.PropertyJdbcRepository
 import org.agrfesta.sh.api.persistence.jdbc.repositories.SensorsAssignmentsJdbcRepository
@@ -35,6 +36,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtensionConfig
     SensorsAssignmentsJdbcAdapter::class,
     ActuatorsAssignmentsJdbcAdapter::class,
     TemperatureSettingsJdbcAdapter::class,
+    HeatingProfilesJdbcAdapter::class,
     AreasWithDevicesRepositoryJdbcImpl::class,
     DeviceViewRepositoryJdbcImpl::class,
     PropertyJdbcAdapter::class,
@@ -49,6 +51,7 @@ import org.springframework.test.context.junit.jupiter.SpringExtensionConfig
     ActuatorsAssignmentsJdbcRepository::class,
     TemperatureSettingRepository::class,
     TemperatureIntervalRepository::class,
+    HeatingProfilesJdbcRepository::class,
     AreasWithDevicesJdbcRepository::class,
     PropertyJdbcRepository::class,
     SensorsHistoryDataJdbcRepository::class
@@ -67,6 +70,7 @@ abstract class AbstractJdbcAdapterTest {
     @MockkSpyBean protected lateinit var actuatorsAssignmentsRepo: ActuatorsAssignmentsJdbcRepository
     @MockkSpyBean protected lateinit var tempSettingsRepo: TemperatureSettingRepository
     @MockkSpyBean protected lateinit var tempIntervalsRepo: TemperatureIntervalRepository
+    @MockkSpyBean protected lateinit var heatingProfilesRepo: HeatingProfilesJdbcRepository
     @MockkSpyBean protected lateinit var areasWithDevicesRepo: AreasWithDevicesJdbcRepository
     @MockkSpyBean protected lateinit var deviceViewRepo: DeviceViewJdbcRepository
     @MockkSpyBean protected lateinit var propertyRepo: PropertyJdbcRepository

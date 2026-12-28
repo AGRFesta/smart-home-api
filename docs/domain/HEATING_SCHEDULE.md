@@ -82,7 +82,8 @@ The minimum does not follow the 7 °C that the Smarther thermostat uses as its s
 that value belongs to the device and not to the domain. The limits belong to the schedule and not to
 `Temperature`, which also holds sensor readings and the target of an air conditioner.
 
-The constructors of `AreaTemperatureSetting` and `TemperatureInterval` apply this rule. The database has
+The constructors of `AreaTemperatureSetting`, `TemperatureInterval` and `HeatingProfile`
+([HEATING_PROFILE.md](HEATING_PROFILE.md)) apply this rule. The database has
 no constraint on the temperatures: a stored row outside the limits, whatever wrote it, makes every read
 of that schedule return a repository error, the heating evaluation included. Replacing or deleting the
 schedule through the API removes such a row.

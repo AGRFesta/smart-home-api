@@ -1,0 +1,71 @@
+package org.agrfesta.sh.api.persistence.jdbc.repositories
+
+import org.agrfesta.sh.api.persistence.jdbc.entities.HeatingProfileEntity
+import org.agrfesta.sh.api.persistence.jdbc.entities.HeatingProfileIntervalEntity
+import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
+import org.springframework.stereotype.Repository
+import java.sql.Time
+import java.time.DayOfWeek
+import java.util.UUID
+
+@Repository
+class HeatingProfilesJdbcRepository(private val jdbcTemplate: NamedParameterJdbcTemplate) {
+
+    fun findAllProfiles(): List<HeatingProfileEntity> =
+        jdbcTemplate.query("SELECT * FROM smart_home.heating_profile") { rs, _ ->
+            HeatingProfileEntity(
+                uuid = UUID.fromString(rs.getString("uuid")),
+                name = rs.getString("name"),
+                defaultTemperature = rs.getBigDecimal("default_temperature")
+            )
+        }
+
+    fun findAllIntervals(): List<HeatingProfileIntervalEntity> =
+        jdbcTemplate.query("SELECT * FROM smart_home.heating_profile_interval") { rs, _ ->
+            HeatingProfileIntervalEntity(
+                uuid = UUID.fromString(rs.getString("uuid")),
+                profileUuid = UUID.fromString(rs.getString("profile_uuid")),
+                startTime = rs.getTime("start_time").toLocalTime(),
+                endTime = rs.getTime("end_time").toLocalTime(),
+                temperature = rs.getBigDecimal("temperature"),
+                days = (rs.getArray("days").array as Array<*>).map { DayOfWeek.valueOf(it as String) }.toSet()
+            )
+        }
+
+    /**
+     * Inserts [profile] unless a stored profile has the same name, ignoring case. The name conflict raises no
+     * SQL error, so it leaves the current transaction usable.
+     *
+     * @return whether the profile was inserted.
+     */
+    fun saveProfile(profile: HeatingProfileEntity): Boolean {
+        val sql = """
+            INSERT INTO smart_home.heating_profile (uuid, name, default_temperature)
+            VALUES (:uuid, :name, :defaultTemperature)
+            ON CONFLICT (lower(name)) DO NOTHING
+        """.trimIndent()
+        val params = mapOf(
+            "uuid" to profile.uuid,
+            "name" to profile.name,
+            "defaultTemperature" to profile.defaultTemperature
+        )
+        return jdbcTemplate.update(sql, params) > 0
+    }
+
+    fun saveInterval(interval: HeatingProfileIntervalEntity) {
+        val sql = """
+            INSERT INTO smart_home.heating_profile_interval
+                (uuid, profile_uuid, start_time, end_time, temperature, days)
+            VALUES (:uuid, :profileUuid, :startTime, :endTime, :temperature, string_to_array(:days, ','))
+        """.trimIndent()
+        val params = mapOf(
+            "uuid" to interval.uuid,
+            "profileUuid" to interval.profileUuid,
+            "startTime" to Time.valueOf(interval.startTime),
+            "endTime" to Time.valueOf(interval.endTime),
+            "temperature" to interval.temperature,
+            "days" to interval.days.joinToString(",") { it.name }
+        )
+        jdbcTemplate.update(sql, params)
+    }
+}

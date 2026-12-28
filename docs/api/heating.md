@@ -159,6 +159,127 @@ clients receive no update.
 { "message": "Unable to save the heating strategy" }
 ```
 
+## POST /heating/profiles
+
+Creates a heating profile: a heating schedule with a name, which belongs to no area. A profile has no
+effect on the heating.
+
+### Authentication
+
+Bearer token required. Returns `401 Unauthorized` if the token is missing or invalid.
+
+### Request
+
+`Content-Type: application/json`
+
+```json
+{
+  "name": "Weekend",
+  "defaultTemperature": 19.0,
+  "intervals": [
+    { "temperature": 21.0, "startTime": "08:00", "endTime": "23:00", "days": ["SATURDAY"] }
+  ]
+}
+```
+
+| Field                | Description                                                                                   |
+|----------------------|-----------------------------------------------------------------------------------------------|
+| `name`               | Required and not blank. Saved without surrounding spaces, then at most 100 characters, with no control characters such as a line break. Unique, ignoring case. |
+| `defaultTemperature` | As in [`PUT /areas/{areaId}/heating-schedule`](areas.md#put-areasareaidheating-schedule).     |
+| `intervals`          | As in [`PUT /areas/{areaId}/heating-schedule`](areas.md#put-areasareaidheating-schedule). May be empty. |
+
+### Response `201 Created`
+
+The created profile. The intervals follow the order of
+[`PUT /areas/{areaId}/heating-schedule`](areas.md#put-areasareaidheating-schedule).
+
+```json
+{
+  "id": "3f1c9a52-6a1e-4c0b-9d7e-2b8f4e1a7c60",
+  "name": "Weekend",
+  "defaultTemperature": 19.0,
+  "intervals": [
+    { "temperature": 21.0, "startTime": "08:00", "endTime": "23:00", "days": ["SATURDAY"] }
+  ]
+}
+```
+
+### Response `400 Bad Request`
+
+Returned when the name is missing or breaks a rule of the `name` field other than its uniqueness, or
+when the schedule breaks a rule that
+[`PUT /areas/{areaId}/heating-schedule`](areas.md#put-areasareaidheating-schedule) reports with `400`.
+No profile is saved.
+
+```json
+{ "message": "The name of a heating profile must not be blank" }
+```
+
+A request without `defaultTemperature` or `intervals` also returns `400`, with the default error body of
+the framework instead of a `message` written for the case.
+
+### Response `409 Conflict`
+
+Returned when a profile with the same name exists, ignoring case and surrounding spaces.
+
+```json
+{ "message": "A heating profile 'Antigelo' already exists!" }
+```
+
+### Response `422 Unprocessable Entity`
+
+Returned when two intervals are active at the same moment of the week. No profile is saved.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Overlapping Intervals",
+  "status": 422,
+  "detail": "The provided heating intervals overlap.",
+  "instance": "/heating/profiles"
+}
+```
+
+### Response `500 Internal Server Error`
+
+Returned when the profile cannot be saved.
+
+```json
+{ "message": "Internal server error while saving the heating profile." }
+```
+
+## GET /heating/profiles
+
+Lists every heating profile, sorted by name ignoring case.
+
+### Authentication
+
+Bearer token required. Returns `401 Unauthorized` if the token is missing or invalid.
+
+### Response `200 OK`
+
+An array of profiles, each in the form that [`POST /heating/profiles`](#post-heatingprofiles) returns.
+The array is empty when no profile exists.
+
+```json
+[
+  {
+    "id": "8b0de0c5-52b5-4f0e-8d3c-0d9a4a3f7f11",
+    "name": "Antigelo",
+    "defaultTemperature": 7.0,
+    "intervals": []
+  }
+]
+```
+
+### Response `500 Internal Server Error`
+
+Returned when the profiles cannot be read.
+
+```json
+{ "message": "Internal server error while retrieving the heating profiles." }
+```
+
 ---
 
 # Design notes
@@ -191,3 +312,5 @@ system, and follows it while heating stays disabled. If that schedule heats, the
 `GET /home` read a strategy name through one function, `SharedHeatingStrategy.fromName`. The endpoint
 therefore accepts exactly the spellings that the evaluation applies and that `GET /home` reports. The
 endpoint saves the canonical name.
+
+**The decisions on the heating profiles** are in [HEATING_PROFILE.md](../domain/HEATING_PROFILE.md).
