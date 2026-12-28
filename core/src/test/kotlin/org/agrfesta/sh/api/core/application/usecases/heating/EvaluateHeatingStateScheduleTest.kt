@@ -69,7 +69,8 @@ class EvaluateHeatingStateScheduleTest {
         strategySelector,
         heatingSettings,
         timeProvider,
-        HeatingActuationLock()
+        HeatingActuationLock(),
+        aHeaterCommander(devicesRepository)
     )
 
     init {

@@ -20,7 +20,8 @@ class SetHeatingEnabledService(
     private val homeStateRefreshPublisher: HomeStateRefreshPublisher,
     private val registeredDeviceDrivers: RegisteredDeviceDrivers,
     private val heatingActuationLock: HeatingActuationLock,
-    private val heatingEvaluationRequester: HeatingEvaluationRequester
+    private val heatingEvaluationRequester: HeatingEvaluationRequester,
+    private val heaterCommander: HeaterCommander
 ) : SetHeatingEnabledUseCase {
 
     private val logger by LoggerDelegate()
@@ -45,7 +46,7 @@ class SetHeatingEnabledService(
     /** Sends OFF to every heater; returns the heaters whose OFF failed. */
     private fun turnOff(heaters: Collection<Heater>): Set<UUID> =
         heaters.mapNotNull { heater ->
-            callHeater(logger) { heater.off() }.fold(
+            heaterCommander.turnOff(heater).fold(
                 ifLeft = {
                     logger.error("Heater '${heater.uuid}' failed to turn OFF while disabling heating: $it")
                     heater.uuid

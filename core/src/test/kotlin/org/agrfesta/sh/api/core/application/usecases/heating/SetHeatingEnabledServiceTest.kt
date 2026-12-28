@@ -17,8 +17,10 @@ import org.agrfesta.sh.api.core.domain.failures.HeatingEnabledStorageFailure
 import org.agrfesta.sh.api.core.domain.heating.SetHeatingEnabledReport
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
+import org.agrfesta.sh.api.utils.FakeHeaterStatesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.junit.jupiter.api.Test
+import java.util.UUID
 
 class SetHeatingEnabledServiceTest {
     private val heatingSettings = FakeHeatingSettingsRepository()
@@ -28,12 +30,14 @@ class SetHeatingEnabledServiceTest {
         every { provider } returns Provider.SWITCHBOT
     }
     private val heatingEvaluationRequester: HeatingEvaluationRequester = mockk(relaxUnitFun = true)
+    private val heaterStates = FakeHeaterStatesRepository(devicesRepository)
     private val sut = SetHeatingEnabledService(
         heatingSettings,
         homeStateRefreshPublisher,
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         HeatingActuationLock(),
-        heatingEvaluationRequester
+        heatingEvaluationRequester,
+        HeaterCommander(heaterStates, homeStateRefreshPublisher)
     )
 
     @Test fun `execute() requests a heating evaluation after enabling heating`() {
@@ -244,6 +248,54 @@ class SetHeatingEnabledServiceTest {
         }
         withClue("no heater should receive OFF when the registered heaters are unknown") {
             heater.commands shouldBe emptyList()
+        }
+    }
+
+    @Test fun `execute() stores the heater as off when heating is disabled and its OFF succeeds`() {
+        // Given
+        heatingSettings.givenEnabled(true)
+        val heater = givenRegisteredHeater()
+        heaterStates.givenState(heater.uuid, isOn = true)
+
+        // When
+        sut.execute(false)
+
+        // Then
+        withClue("the heater should be stored as off once it executed the OFF of the disable") {
+            heaterStates.storedStates() shouldBe mapOf(heater.uuid to false)
+        }
+    }
+
+    @Test fun `execute() keeps the heater stored as on when heating is disabled and its OFF fails`() {
+        // Given
+        heatingSettings.givenEnabled(true)
+        val heater = givenRegisteredHeater()
+        heaterStates.givenState(heater.uuid, isOn = true)
+        heater.givenOffFails()
+
+        // When
+        sut.execute(false)
+
+        // Then
+        withClue("a failed OFF should leave the stored state as the last successful command set it") {
+            heaterStates.storedStates() shouldBe mapOf(heater.uuid to true)
+        }
+    }
+
+    @Test fun `execute() publishes a home state refresh after storing the heater as off when heating is disabled`() {
+        // Given
+        heatingSettings.givenEnabled(true)
+        val heater = givenRegisteredHeater()
+        heaterStates.givenState(heater.uuid, isOn = true)
+        val statesAtRefresh = mutableListOf<Map<UUID, Boolean>>()
+        every { homeStateRefreshPublisher.publish() } answers { statesAtRefresh += heaterStates.storedStates() }
+
+        // When
+        sut.execute(false)
+
+        // Then
+        withClue("the clients should be refreshed for the saved flag, then for the stored state of the heater") {
+            statesAtRefresh shouldBe listOf(mapOf(heater.uuid to true), mapOf(heater.uuid to false))
         }
     }
 

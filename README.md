@@ -24,7 +24,7 @@ These are the engineering decisions that shape the codebase — the *why*, not j
 - **Boundaries enforced, not documented.** [ArchUnit](https://www.archunit.org) tests fail the build if a layer reaches where it shouldn't — so the architecture cannot silently erode over time.
 - **Functional error handling.** Every failable operation returns `Either<DomainError, T>` (Arrow). Exceptions never escape the DAO layer, and there are no `@Transactional` services — transactional consistency is handled explicitly via a Unit of Work pattern.
 - **Domain logic proven, not just sampled.** Pure core logic is covered with [property-based testing](docs/MUTATION_TESTING.md) (Kotest Property), and mutation testing (PITest) measures whether the suite actually catches regressions.
-- **Real-time push.** `GET /home/stream` streams the full home dashboard to clients over Server-Sent Events on every polling cycle or heating configuration change — replacing client-side polling.
+- **Real-time push.** `GET /home/stream` streams the full home dashboard to clients over Server-Sent Events on every polling cycle, heating configuration change or heater command — replacing client-side polling.
 
 For the full picture, see **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** (layer rules, Value Objects, Unit of Work) and **[docs/SECURITY.md](docs/SECURITY.md)** (API-key authentication model and filter flow).
 

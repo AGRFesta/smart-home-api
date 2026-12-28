@@ -786,7 +786,8 @@ class EvaluateHeatingStateServiceTest {
         strategySelector,
         heatingSettings,
         timeProvider,
-        HeatingActuationLock()
+        HeatingActuationLock(),
+        aHeaterCommander(devicesRepository)
     )
 
     private fun sutWithRealSelector(default: SharedHeatingStrategy = ECONOMY) =

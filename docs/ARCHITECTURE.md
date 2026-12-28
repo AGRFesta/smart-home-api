@@ -90,6 +90,14 @@ Technological implementations of the Outbound Ports.
 - **Mapping:** Must translate between Domain Entities and Infrastructure Models (e.g., Database Rows) before saving or retrieving.
 - **Exception Boundary:** Must catch infrastructure/technical exceptions (e.g., `DataAccessException`, `RestClientException`) and map them to the expected Domain Errors (e.g., `Left(AreaRepositoryError)`).
 
+### Database Migrations
+Flyway applies the scripts in `persistence/src/main/resources/db/migration/`. **A release adds at most one script.**
+- **A schema change goes into the script of the next release.** When that script exists, extend it and update its name; otherwise create it. A script is unreleased when the tag of the last release does not contain it: `git ls-tree -r --name-only <tag> -- persistence/src/main/resources/db/migration` lists the released ones.
+- ❗️ **A released script never changes.** The deployed databases have applied it, and Flyway stops the application at startup when its checksum differs. The tests start from an empty database, so they stay green.
+- **A development database that applied an earlier form of the unreleased script must be recreated.** Flyway rejects it for the same reason.
+
+One script per release is possible because no version is deployed while it is in development. It keeps the history of the schema aligned with the releases, and one feature does not leave behind the intermediate steps of its development.
+
 ---
 
 ## 3. Core Domain Rules

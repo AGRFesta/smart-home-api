@@ -31,8 +31,15 @@ class FakeHeater(
     override fun on(): Either<ActuatorOperationFailure, Unit> {
         beforeOn()
         commands.add(HeaterCommandSent.ON)
-        return Unit.right()
+        return onFailure?.left() ?: Unit.right()
     }
+
+    /** Makes every later [on] return [failure]; the command is still recorded in [commands]. */
+    fun givenOnFails(failure: ActuatorOperationFailure = object : ActuatorOperationFailure {}) {
+        onFailure = failure
+    }
+
+    private var onFailure: ActuatorOperationFailure? = null
 
     /** Runs inside [off] before the command is recorded; a test blocks here to hold a command in flight. */
     var beforeOff: () -> Unit = {}

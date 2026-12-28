@@ -43,6 +43,8 @@ import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
 import org.agrfesta.sh.api.utils.FakeAlertsRepository
 import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
+import org.agrfesta.sh.api.utils.FakeHeaterStatesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.agrfesta.sh.api.utils.FakeSensorsCurrentReadingsRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
@@ -97,7 +99,8 @@ class GetHomeDashboardServiceTest {
         aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
         timeProvider,
         alertsRepository,
-        catalog
+        catalog,
+        FakeHeaterStatesRepository(FakeDevicesRepository())
     )
 
     /** An actuator whose model the catalog maps to a [Heater] driver. */

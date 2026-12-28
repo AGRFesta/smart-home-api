@@ -29,7 +29,8 @@ sealed class FieldResultResponse<out T> {
 
 data class HeatingResponse(
     val currentTemperature: FieldResultResponse<BigDecimal?>,
-    val targetTemperature: FieldResultResponse<BigDecimal?>
+    val targetTemperature: FieldResultResponse<BigDecimal?>,
+    val heaterOn: FieldResultResponse<Boolean?>
 )
 
 data class HumidityResponse(
@@ -94,7 +95,8 @@ private fun MeasurementsView.toResponse() = MeasurementsResponse(
 
 private fun HeatingView.toResponse() = HeatingResponse(
     currentTemperature = currentTemperature.toTemperatureResponse(),
-    targetTemperature = targetTemperature.toTemperatureResponse()
+    targetTemperature = targetTemperature.toTemperatureResponse(),
+    heaterOn = heaterOn.toResponse()
 )
 
 private fun HumidityView.toResponse() = HumidityResponse(

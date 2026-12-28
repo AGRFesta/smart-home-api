@@ -9,7 +9,8 @@ import java.util.UUID
 
 data class HeatingView(
     val currentTemperature: FieldResult<Temperature?>,
-    val targetTemperature: FieldResult<Temperature?>
+    val targetTemperature: FieldResult<Temperature?>,
+    val heaterOn: FieldResult<Boolean?>
 )
 
 data class HumidityView(

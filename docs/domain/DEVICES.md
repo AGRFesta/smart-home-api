@@ -103,6 +103,35 @@ room that the first one heats.
 
 ---
 
+## Whether a heater is on
+
+A heater is **on** when the last command it executed successfully is ON, and **off** when it is OFF. A
+failed command leaves the state as it was. `HeaterCommander` sends every ON and OFF, then stores the
+state in `heater_state`, so the state survives a restart of the application.
+
+The alternative was to ask the device. It was rejected because each provider reports the state in its own
+way, or does not report it, and because the value would arrive only with the first reading after the
+command. The heating evaluation still asks the device for its status, but only to decide the next command.
+
+The state is stored in PostgreSQL and not in Redis. Redis holds values that the next reading from a provider
+restores, such as temperatures. Nothing restores a lost heater state until the next command, and while heating
+is disabled no evaluation sends one.
+
+- **A heater that has never executed a command has an unknown state.** It has no row, and it is not read as
+  off: the dashboard would otherwise state something that nobody verified.
+- **The heating of an area is on when at least one of its heaters is on.** A heater shared by several
+  areas is on for all of them, whichever area required the heating. When no heater of the area is on and
+  the state of one is unknown, the state of the area is unknown too.
+- **A state that cannot be stored does not change the outcome of the command.** The heater did execute it.
+  The error is logged, and the stored state stays the previous one until the next successful command.
+
+The stored state differs from the real one when somebody operates the heater by hand, when a command
+fails with a timeout but takes effect, and when a Smarther returns to its own schedule an hour after the
+last command (see the [design notes of the heating API](../api/heating.md#design-notes)). While heating is
+enabled, the next evaluation sends a new command and realigns the two.
+
+---
+
 ## Who uses a Device, and how
 
 Synchronization is the only **producer**. Everything else is a **consumer** of persisted devices. A consumer
@@ -125,7 +154,7 @@ responses is a presentation-only projection of those roles, computed via `catalo
 | `SnapshotSensorHistoryUseCase` | `DevicesDataHistoryScheduler`, cron every 15 min | Snapshots current sensor readings into history |
 | `GetDevicesService` | `GET /devices` | Lean list, filterable by `provider` / `status` / `feature` |
 | `GetDeviceService` | `GET /devices/{uuid}` | Full `DeviceView` read-model: base fields + area assignments + cached `batteryLevel` |
-| `GetHomeDashboardService` | `GET /home`, `GET /home/stream` | Reports an area's target temperature only when one of its actuators is a heater (`catalog.isHeater(model)`) |
+| `GetHomeDashboardService` | `GET /home`, `GET /home/stream` | Reports an area's target temperature, and whether its heating is on, only when one of its actuators is a heater (`catalog.isHeater(model)`) |
 | `InspectDeviceService` | `GET /devices/{uuid}/diagnostics` | Realtime provider truth via the `Inspectable` capability (see below) |
 
 ### Relationships held by the read-model

@@ -10,6 +10,7 @@ import io.mockk.every
 import io.mockk.mockk
 import org.agrfesta.sh.api.core.application.ports.inbounds.home.GetHomeDashboardUseCase
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldFailure
+import org.agrfesta.sh.api.core.application.readmodels.commons.FieldResult
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldSuccess
 import org.agrfesta.sh.api.core.application.readmodels.home.AreaDashboardView
 import org.agrfesta.sh.api.core.application.readmodels.home.GlobalStateView
@@ -78,7 +79,8 @@ class HomeControllerMvcSliceTest(
                     measurements = MeasurementsView(
                         heating = HeatingView(
                             currentTemperature = FieldSuccess(currentTemp),
-                            targetTemperature = FieldSuccess(targetTemp)
+                            targetTemperature = FieldSuccess(targetTemp),
+                            heaterOn = FieldSuccess(true)
                         ),
                         humidity = HumidityView(relative = FieldSuccess(BigDecimal("45.5")))
                     ),
@@ -170,6 +172,53 @@ class HomeControllerMvcSliceTest(
             area["activeAlerts"]["value"].values().map { it.asString() } shouldBe listOf("BATTERY_LOW")
         }
     }
+
+    @Test fun `getHome() serializes area heaterOn as true, false, null or a failure`() {
+        // Given
+        val dashboard = HomeDashboardView(
+            globalState = GlobalStateView(
+                heatingActive = FieldSuccess(true),
+                strategy = FieldSuccess(null)
+            ),
+            areas = listOf(
+                FieldSuccess(true),
+                FieldSuccess(false),
+                FieldSuccess(null),
+                FieldFailure("Unable to determine whether the heating is on")
+            ).map { anAreaDashboardView(heaterOn = it) }
+        )
+        every { getHomeDashboardUseCase.execute() } returns dashboard.right()
+
+        // When
+        val responseBody: String = mockMvc.perform(get("/home").authenticated())
+            .andExpect(status().isOk)
+            .andReturn().response.contentAsString
+
+        // Then
+        withClue("each area should expose heaterOn as a FieldResult") {
+            objectMapper.readTree(responseBody)["areas"].values()
+                .map { it["measurements"]["heating"]["heaterOn"]?.toString() } shouldBe listOf(
+                """{"type":"success","value":true}""",
+                """{"type":"success","value":false}""",
+                """{"type":"success","value":null}""",
+                """{"type":"failure","error":"Unable to determine whether the heating is on"}"""
+            )
+        }
+    }
+
+    private fun anAreaDashboardView(heaterOn: FieldResult<Boolean?>) = AreaDashboardView(
+        id = UUID.randomUUID(),
+        name = "Living Room",
+        measurements = MeasurementsView(
+            heating = HeatingView(
+                currentTemperature = FieldSuccess(null),
+                targetTemperature = FieldSuccess(null),
+                heaterOn = heaterOn
+            ),
+            humidity = null
+        ),
+        activeAlerts = FieldSuccess(emptySet())
+    )
 
     @Test fun `getHome() returns 500 when use case returns failure`() {
         every { getHomeDashboardUseCase.execute() } returns mockk<GetHomeDashboardFailure>().left()
