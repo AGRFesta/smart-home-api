@@ -782,7 +782,7 @@ class EvaluateHeatingStateServiceTest {
     ) = EvaluateHeatingStateService(
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         areasWithDevicesRepository,
-        temperatureSettingsRepository,
+        aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
         strategySelector,
         heatingSettings,
         timeProvider,

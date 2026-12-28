@@ -73,18 +73,19 @@ class HeatingProfilesJdbcAdapter(
             )
         )
     }
-
-    private fun HeatingProfileEntity.toDomain(intervals: List<HeatingProfileIntervalEntity>) = HeatingProfile(
-        uuid = uuid,
-        name = HeatingProfileName.of(name),
-        defaultTemperature = Temperature.of(defaultTemperature),
-        intervals = intervals.map {
-            TemperatureInterval(
-                temperature = Temperature.of(it.temperature),
-                startTime = it.startTime,
-                endTime = it.endTime,
-                days = it.days
-            )
-        }.toSet()
-    )
 }
+
+/** Throws an [IllegalArgumentException] when the stored values violate a rule of the domain. */
+internal fun HeatingProfileEntity.toDomain(intervals: List<HeatingProfileIntervalEntity>) = HeatingProfile(
+    uuid = uuid,
+    name = HeatingProfileName.of(name),
+    defaultTemperature = Temperature.of(defaultTemperature),
+    intervals = intervals.map {
+        TemperatureInterval(
+            temperature = Temperature.of(it.temperature),
+            startTime = it.startTime,
+            endTime = it.endTime,
+            days = it.days
+        )
+    }.toSet()
+)

@@ -53,7 +53,7 @@ class HeatingChangeDuringEvaluationTest {
     private val evaluation = EvaluateHeatingStateService(
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         areasWithDevicesRepository,
-        temperatureSettingsRepository,
+        aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
         strategySelector,
         heatingSettings,
         timeProvider,

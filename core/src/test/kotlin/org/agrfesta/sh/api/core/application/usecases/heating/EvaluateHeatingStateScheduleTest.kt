@@ -19,11 +19,14 @@ import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.heating.HeatableAreaSnapshot
 import org.agrfesta.sh.api.core.domain.heating.HeaterCommand
 import org.agrfesta.sh.api.core.domain.heating.HeatingDecider
+import org.agrfesta.sh.api.domain.aHeatingProfile
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
+import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeAreasRepository
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
+import org.agrfesta.sh.api.utils.FakeHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.junit.jupiter.api.Test
@@ -47,7 +50,11 @@ class EvaluateHeatingStateScheduleTest {
         every { provider } returns Provider.SWITCHBOT
     }
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
-    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(FakeAreasRepository())
+    private val areasRepository = FakeAreasRepository()
+    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(areasRepository)
+    private val heatingProfilesRepository = FakeHeatingProfilesRepository()
+    private val areaHeatingProfilesRepository =
+        FakeAreaHeatingProfilesRepository(areasRepository, heatingProfilesRepository)
     private val heatingSettings = FakeHeatingSettingsRepository()
     private val timeProvider: TimeProvider = mockk()
     private val decide: HeatingDecider = mockk()
@@ -58,7 +65,7 @@ class EvaluateHeatingStateScheduleTest {
     private val sut = EvaluateHeatingStateService(
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         areasWithDevicesRepository,
-        temperatureSettingsRepository,
+        AreaHeatingScheduleFinder(areaHeatingProfilesRepository, temperatureSettingsRepository),
         strategySelector,
         heatingSettings,
         timeProvider,
@@ -93,6 +100,40 @@ class EvaluateHeatingStateScheduleTest {
         // Then
         withClue("the target on saturday 08:00 should be the default, the interval holds monday to friday") {
             snapshots.captured.single().targetTemperature shouldBe defaultTemperature
+        }
+    }
+
+    @Test
+    fun `execute() takes as snapshot target the one of the followed profile`() {
+        // Given
+        val areaId = givenAHeatableArea()
+        val work = aHeatingProfile(
+            name = "Lavoro",
+            defaultTemperature = Temperature.of("18"),
+            intervals = setOf(
+                TemperatureInterval(
+                    temperature = Temperature.of("21"),
+                    startTime = LocalTime.of(7, 0),
+                    endTime = LocalTime.of(9, 0),
+                    days = setOf(MONDAY)
+                )
+            )
+        )
+        heatingProfilesRepository.givenProfile(work)
+        areaHeatingProfilesRepository.givenFollows(areaId, work.uuid)
+        val mondayAtEight = LocalDateTime.of(2026, 12, 7, 8, 0)
+        val mondayAtTen = LocalDateTime.of(2026, 12, 7, 10, 0)
+        every { timeProvider.currentLocalDateTime() } returnsMany listOf(mondayAtEight, mondayAtTen)
+        val snapshots = mutableListOf<Collection<HeatableAreaSnapshot>>()
+        every { decide(capture(snapshots)) } returns HeaterCommand.NONE
+
+        // When
+        sut.execute()
+        sut.execute()
+
+        // Then
+        withClue("the target on monday 08:00 should be the one of the active interval, on monday 10:00 the default") {
+            snapshots.map { it.single().targetTemperature } shouldBe listOf(Temperature.of("21"), Temperature.of("18"))
         }
     }
 

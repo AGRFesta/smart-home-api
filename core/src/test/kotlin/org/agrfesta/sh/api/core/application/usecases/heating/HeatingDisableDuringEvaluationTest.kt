@@ -47,7 +47,7 @@ class HeatingDisableDuringEvaluationTest {
     private val evaluation = EvaluateHeatingStateService(
         registeredDeviceDrivers,
         areasWithDevicesRepository,
-        temperatureSettingsRepository,
+        aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
         strategySelector,
         heatingSettings,
         timeProvider,

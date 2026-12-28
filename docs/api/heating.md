@@ -8,6 +8,7 @@ The heating evaluation reads the temperatures and the targets, then commands the
 - `PUT /heating/enabled`, when it enables heating
 - `PUT /heating/strategy`
 - `PUT` and `DELETE /areas/{areaId}/heating-schedule`
+- `PUT` and `DELETE /areas/{areaId}/heating-profile`
 - `PUT` and `DELETE /areas/{areaId}/sensors/{deviceId}`
 - `PUT` and `DELETE /areas/{areaId}/actuators/{deviceId}`
 - `DELETE /areas/{id}`
@@ -161,8 +162,9 @@ clients receive no update.
 
 ## POST /heating/profiles
 
-Creates a heating profile: a heating schedule with a name, which belongs to no area. A profile has no
-effect on the heating.
+Creates a heating profile: a heating schedule with a name. A profile has no effect on the heating until
+an area follows it, through
+[`PUT /areas/{areaId}/heating-profile`](areas.md#put-areasareaidheating-profile).
 
 ### Authentication
 

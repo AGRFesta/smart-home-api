@@ -439,7 +439,9 @@ Actuator unassigned successfully. No response body.
 
 ## GET /areas/{areaId}/heating-schedule
 
-Returns the heating schedule for the given area. If the area has no schedule configured, returns a default empty structure.
+Returns the heating schedule that the given area uses. For an area that follows a
+[heating profile](#put-areasareaidheating-profile) it is the schedule of the profile, otherwise the
+area's own schedule. If the area has neither, returns a default empty structure.
 
 ### Authentication
 
@@ -504,8 +506,12 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 
 ## PUT /areas/{areaId}/heating-schedule
 
-Creates or entirely replaces the heating schedule for the given area. A successful call requests a
+Creates or entirely replaces the own heating schedule of the given area. A successful call requests a
 [heating evaluation](heating.md#evaluation-after-a-change).
+
+While the area follows a [heating profile](#put-areasareaidheating-profile), the saved schedule has no
+effect, and `GET` keeps returning the schedule of the profile. The saved schedule takes effect when the
+profile is removed from the area.
 
 ### Authentication
 
@@ -653,8 +659,9 @@ missing area.
 
 ## DELETE /areas/{areaId}/heating-schedule
 
-Deletes the heating schedule for the given area. A successful call requests a
-[heating evaluation](heating.md#evaluation-after-a-change).
+Deletes the own heating schedule of the given area. A successful call requests a
+[heating evaluation](heating.md#evaluation-after-a-change). A [heating profile](#put-areasareaidheating-profile)
+that the area follows stays in effect.
 
 ### Authentication
 
@@ -693,6 +700,183 @@ Schedule deleted successfully. No response body.
 
 ---
 
+## GET /areas/{areaId}/heating-profile
+
+Returns the id of the heating profile that the given area follows. A heating profile is a heating
+schedule with a name; [`GET /heating/profiles`](heating.md#get-heatingprofiles) lists them.
+
+### Authentication
+
+Bearer token required. Returns `401 Unauthorized` if the token is missing or invalid.
+
+### Path Parameters
+
+| Parameter | Type   | Description          |
+|-----------|--------|----------------------|
+| `areaId`  | `UUID` | The target area's id |
+
+### Response: `200 OK`
+
+```json
+{ "profileId": "3f1c9a52-6a1e-4c0b-9d7e-2b8f4e1a7c60" }
+```
+
+`profileId` is always present. It is `null` when the area follows no profile.
+
+```json
+{ "profileId": null }
+```
+
+### Response: `404 Not Found` — area does not exist
+
+```json
+{ "message": "Area with id '<areaId>' is missing!" }
+```
+
+### Response: `500 Internal Server Error`
+
+```json
+{ "message": "Internal server error while retrieving the heating profile of the area." }
+```
+
+### HTTP Status Codes
+
+| Status | Condition                                                   |
+|--------|-------------------------------------------------------------|
+| `200`  | Id returned, or `null` if the area follows no profile       |
+| `401`  | Missing, empty, or invalid Bearer token                     |
+| `404`  | Area not found                                              |
+| `500`  | Persistence failure                                         |
+
+---
+
+## PUT /areas/{areaId}/heating-profile
+
+Makes the given area follow a heating profile, in place of the profile it follows, if any. The schedule
+of the profile then decides the target temperature of the area. The area's own heating schedule stays
+saved and has no effect until the profile is removed. Several areas can follow the same profile.
+
+A successful call requests a [heating evaluation](heating.md#evaluation-after-a-change) and sends an
+update to the clients of [`GET /home/stream`](home.md#get-homestream). An area without a heater can
+follow a profile, with no effect on the heating.
+
+### Authentication
+
+Bearer token required. Returns `401 Unauthorized` if the token is missing or invalid.
+
+### Path Parameters
+
+| Parameter | Type   | Description          |
+|-----------|--------|----------------------|
+| `areaId`  | `UUID` | The target area's id |
+
+### Request Body
+
+`Content-Type: application/json`
+
+```json
+{ "profileId": "3f1c9a52-6a1e-4c0b-9d7e-2b8f4e1a7c60" }
+```
+
+| Field       | Type     | Required | Notes                                                               |
+|-------------|----------|----------|---------------------------------------------------------------------|
+| `profileId` | `string` | Yes      | The id of a profile that [`GET /heating/profiles`](heating.md#get-heatingprofiles) lists |
+
+### Response: `204 No Content`
+
+The area follows the profile. No response body.
+
+### Response: `400 Bad Request` — `profileId` missing or not valid
+
+Returned when the body is missing or is not a JSON object, or when `profileId` is missing, `null` or not
+a UUID. The area keeps the profile it follows.
+
+```json
+{ "message": "The body must be a JSON object with a 'profileId' field: the id of a heating profile" }
+```
+
+### Response: `404 Not Found` — area does not exist
+
+```json
+{ "message": "Area with id '<areaId>' is missing!" }
+```
+
+### Response: `404 Not Found` — profile does not exist
+
+The area keeps the profile it follows.
+
+```json
+{ "message": "Heating profile with id '<profileId>' is missing!" }
+```
+
+### Response: `415 Unsupported Media Type`
+
+Returned when the `Content-Type` is not `application/json`.
+
+### Response: `500 Internal Server Error`
+
+```json
+{ "message": "Internal server error while assigning the heating profile to the area." }
+```
+
+### HTTP Status Codes
+
+| Status | Condition                                          |
+|--------|----------------------------------------------------|
+| `204`  | The area follows the profile                       |
+| `400`  | `profileId` is missing, `null` or not a UUID       |
+| `401`  | Missing, empty, or invalid Bearer token            |
+| `404`  | Area or profile not found                          |
+| `415`  | The `Content-Type` is not `application/json`       |
+| `500`  | Persistence failure                                |
+
+---
+
+## DELETE /areas/{areaId}/heating-profile
+
+Makes the given area follow no heating profile. The area then uses its own heating schedule; without
+one, it has no target temperature. The profile itself is not deleted.
+
+A successful call requests a [heating evaluation](heating.md#evaluation-after-a-change) and sends an
+update to the clients of [`GET /home/stream`](home.md#get-homestream).
+
+### Authentication
+
+Bearer token required. Returns `401 Unauthorized` if the token is missing or invalid.
+
+### Path Parameters
+
+| Parameter | Type   | Description          |
+|-----------|--------|----------------------|
+| `areaId`  | `UUID` | The target area's id |
+
+### Response: `204 No Content`
+
+The area follows no profile, whether or not it followed one before. No response body.
+
+### Response: `404 Not Found` — area does not exist
+
+```json
+{ "message": "Area with id '<areaId>' is missing!" }
+```
+
+### Response: `500 Internal Server Error`
+
+```json
+{ "message": "Internal server error while removing the heating profile of the area." }
+```
+
+### HTTP Status Codes
+
+| Status | Condition                               |
+|--------|-----------------------------------------|
+| `204`  | The area follows no profile             |
+| `401`  | Missing, empty, or invalid Bearer token |
+| `404`  | Area not found                          |
+| `500`  | Persistence failure                     |
+
+---
+
 # Design notes
 
 **`PUT /areas/{areaId}/heating-schedule` returns `400` for an out-of-range temperature or an interval
@@ -702,3 +886,6 @@ the request contains: a temperature outside the limits, no day, a malformed time
 end. A `422` means that every value is valid by itself, but the set of intervals breaks a rule of the
 schedule. The decisions behind the temperature limits and the rule on start and end time are in
 [HEATING_SCHEDULE.md](../domain/HEATING_SCHEDULE.md).
+
+**The decisions on the profile an area follows** are in
+[HEATING_PROFILE.md](../domain/HEATING_PROFILE.md).

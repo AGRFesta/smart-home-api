@@ -2,6 +2,7 @@ package org.agrfesta.sh.api.persistence.jdbc.repositories
 
 import org.agrfesta.sh.api.persistence.jdbc.entities.HeatingProfileEntity
 import org.agrfesta.sh.api.persistence.jdbc.entities.HeatingProfileIntervalEntity
+import org.springframework.jdbc.core.RowMapper
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
 import java.sql.Time
@@ -11,26 +12,44 @@ import java.util.UUID
 @Repository
 class HeatingProfilesJdbcRepository(private val jdbcTemplate: NamedParameterJdbcTemplate) {
 
+    private val profileMapper = RowMapper { rs, _ ->
+        HeatingProfileEntity(
+            uuid = UUID.fromString(rs.getString("uuid")),
+            name = rs.getString("name"),
+            defaultTemperature = rs.getBigDecimal("default_temperature")
+        )
+    }
+
+    private val intervalMapper = RowMapper { rs, _ ->
+        HeatingProfileIntervalEntity(
+            uuid = UUID.fromString(rs.getString("uuid")),
+            profileUuid = UUID.fromString(rs.getString("profile_uuid")),
+            startTime = rs.getTime("start_time").toLocalTime(),
+            endTime = rs.getTime("end_time").toLocalTime(),
+            temperature = rs.getBigDecimal("temperature"),
+            days = (rs.getArray("days").array as Array<*>).map { DayOfWeek.valueOf(it as String) }.toSet()
+        )
+    }
+
     fun findAllProfiles(): List<HeatingProfileEntity> =
-        jdbcTemplate.query("SELECT * FROM smart_home.heating_profile") { rs, _ ->
-            HeatingProfileEntity(
-                uuid = UUID.fromString(rs.getString("uuid")),
-                name = rs.getString("name"),
-                defaultTemperature = rs.getBigDecimal("default_temperature")
-            )
-        }
+        jdbcTemplate.query("SELECT * FROM smart_home.heating_profile", profileMapper)
 
     fun findAllIntervals(): List<HeatingProfileIntervalEntity> =
-        jdbcTemplate.query("SELECT * FROM smart_home.heating_profile_interval") { rs, _ ->
-            HeatingProfileIntervalEntity(
-                uuid = UUID.fromString(rs.getString("uuid")),
-                profileUuid = UUID.fromString(rs.getString("profile_uuid")),
-                startTime = rs.getTime("start_time").toLocalTime(),
-                endTime = rs.getTime("end_time").toLocalTime(),
-                temperature = rs.getBigDecimal("temperature"),
-                days = (rs.getArray("days").array as Array<*>).map { DayOfWeek.valueOf(it as String) }.toSet()
-            )
-        }
+        jdbcTemplate.query("SELECT * FROM smart_home.heating_profile_interval", intervalMapper)
+
+    fun findProfile(profileId: UUID): HeatingProfileEntity? =
+        jdbcTemplate.query(
+            "SELECT * FROM smart_home.heating_profile WHERE uuid = :profileId",
+            mapOf("profileId" to profileId),
+            profileMapper
+        ).firstOrNull()
+
+    fun findIntervalsOf(profileId: UUID): List<HeatingProfileIntervalEntity> =
+        jdbcTemplate.query(
+            "SELECT * FROM smart_home.heating_profile_interval WHERE profile_uuid = :profileId",
+            mapOf("profileId" to profileId),
+            intervalMapper
+        )
 
     /**
      * Inserts [profile] unless a stored profile has the same name, ignoring case. The name conflict raises no

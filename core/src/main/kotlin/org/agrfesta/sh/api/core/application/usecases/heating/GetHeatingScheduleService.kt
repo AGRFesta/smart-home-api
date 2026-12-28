@@ -4,7 +4,6 @@ import arrow.core.Either
 import arrow.core.flatMap
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.GetHeatingScheduleUseCase
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.areas.HeatingScheduleView
 import org.agrfesta.sh.api.core.domain.failures.AreaFetchFailure
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
@@ -17,14 +16,14 @@ import java.util.UUID
 @Service
 class GetHeatingScheduleService(
     private val areasRepository: AreasRepository,
-    private val temperatureSettingsRepository: TemperatureSettingsRepository
+    private val scheduleFinder: AreaHeatingScheduleFinder
 ) : GetHeatingScheduleUseCase {
 
     override fun execute(areaId: UUID): Either<TemperatureSettingRetrievalFailure, HeatingScheduleView?> =
         areasRepository.getAreaById(areaId)
             .mapLeft { it.toRetrievalFailure() }
             .flatMap { _ ->
-                temperatureSettingsRepository.findAreaSetting(areaId)
+                scheduleFinder.findScheduleOf(areaId)
                     .mapLeft { HeatingScheduleRetrievalStorageFailure }
                     .map { setting ->
                         setting?.let {

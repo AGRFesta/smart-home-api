@@ -7,7 +7,7 @@ import org.agrfesta.sh.api.core.domain.commons.Temperature
 import java.util.UUID
 
 /**
- * A heating schedule with a name, which belongs to no area (see `docs/domain/HEATING_PROFILE.md`).
+ * A heating schedule with a name, which areas can follow (see `docs/domain/HEATING_PROFILE.md`).
  *
  * @property defaultTemperature The temperature to maintain when no interval is active, within
  *   [SCHEDULE_TEMPERATURE_RANGE].

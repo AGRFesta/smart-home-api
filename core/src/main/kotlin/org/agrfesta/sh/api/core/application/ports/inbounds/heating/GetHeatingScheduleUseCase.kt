@@ -7,5 +7,9 @@ import java.util.UUID
 
 interface GetHeatingScheduleUseCase {
 
+    /**
+     * @return the schedule of the profile that the area [areaId] follows, otherwise the area's own schedule, or
+     * `null` when the area has neither.
+     */
     fun execute(areaId: UUID): Either<TemperatureSettingRetrievalFailure, HeatingScheduleView?>
 }

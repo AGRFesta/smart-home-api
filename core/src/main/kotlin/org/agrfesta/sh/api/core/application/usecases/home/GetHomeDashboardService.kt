@@ -8,7 +8,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.alerts.AlertsReposit
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.sensors.SensorsCurrentReadingsRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldFailure
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldResult
@@ -19,6 +18,7 @@ import org.agrfesta.sh.api.core.application.readmodels.home.HeatingView
 import org.agrfesta.sh.api.core.application.readmodels.home.HomeDashboardView
 import org.agrfesta.sh.api.core.application.readmodels.home.HumidityView
 import org.agrfesta.sh.api.core.application.readmodels.home.MeasurementsView
+import org.agrfesta.sh.api.core.application.usecases.heating.AreaHeatingScheduleFinder
 import org.agrfesta.sh.api.core.domain.alerts.Alert
 import org.agrfesta.sh.api.core.domain.alerts.AlertStatus
 import org.agrfesta.sh.api.core.domain.alerts.AlertTarget
@@ -42,7 +42,7 @@ class GetHomeDashboardService(
     private val heatingSettingsRepository: HeatingSettingsRepository,
     private val areasWithDevicesRepository: AreasWithDevicesRepository,
     private val sensorsCurrentReadingsRepository: SensorsCurrentReadingsRepository,
-    private val temperatureSettingsRepository: TemperatureSettingsRepository,
+    private val scheduleFinder: AreaHeatingScheduleFinder,
     private val timeProvider: TimeProvider,
     private val alertsRepository: AlertsRepository,
     private val catalog: DeviceModelCatalog
@@ -144,7 +144,7 @@ class GetHomeDashboardService(
         }
 
     private fun resolveScheduledTarget(areaId: UUID, currentTime: LocalDateTime): FieldResult<Temperature?> =
-        temperatureSettingsRepository.findAreaSetting(areaId)
+        scheduleFinder.findScheduleOf(areaId)
             .fold(
                 { FieldFailure("Unable to retrieve area target temperature") },
                 { setting ->
