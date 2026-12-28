@@ -5,13 +5,19 @@ import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import org.agrfesta.sh.api.core.application.readmodels.areas.HeatingScheduleView
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
+import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRetrievalStorageFailure
+import org.agrfesta.sh.api.domain.aHeatingProfile
 import org.agrfesta.sh.api.domain.aScheduleTemperature
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anArea
+import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
+import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek.FRIDAY
@@ -24,8 +30,14 @@ class GetHeatingScheduleServiceTest {
 
     private val areasRepository = FakeAreasRepository()
     private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(areasRepository)
+    private val heatingProfilesRepository = FakeHeatingProfilesRepository()
+    private val areaHeatingProfilesRepository =
+        FakeAreaHeatingProfilesRepository(areasRepository, heatingProfilesRepository)
 
-    private val sut = GetHeatingScheduleService(areasRepository, temperatureSettingsRepository)
+    private val sut = GetHeatingScheduleService(
+        areasRepository,
+        AreaHeatingScheduleFinder(areaHeatingProfilesRepository, temperatureSettingsRepository)
+    )
 
     @Test
     fun `execute() returns AreaNotFound when area does not exist`() {
@@ -48,6 +60,20 @@ class GetHeatingScheduleServiceTest {
         sut.execute(areaId)
             .shouldBeLeft()
             .shouldBe(HeatingScheduleRetrievalStorageFailure)
+    }
+
+    @Test
+    fun `execute() returns HeatingScheduleRetrievalStorageFailure when the followed profile lookup fails`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        areaHeatingProfilesRepository.givenReadFails()
+
+        // When
+        val result = sut.execute(areaId)
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingScheduleRetrievalStorageFailure
     }
 
     @Test
@@ -100,6 +126,37 @@ class GetHeatingScheduleServiceTest {
         dto2.temperature shouldBe interval2.temperature
         dto2.startTime shouldBe interval2.startTime
         dto2.endTime shouldBe interval2.endTime
+    }
+
+    @Test
+    fun `execute() returns the schedule of the followed profile, not the own schedule`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        temperatureSettingsRepository.givenSetting(
+            anAreaTemperatureSetting(areaId = areaId, defaultTemperature = Temperature.of("20"))
+        )
+        val mondayMorning = aTemperatureInterval(
+            temperature = Temperature.of("21"),
+            startTime = LocalTime.of(7, 0),
+            endTime = LocalTime.of(9, 0),
+            days = setOf(MONDAY)
+        )
+        val work = aHeatingProfile(
+            name = "Lavoro",
+            defaultTemperature = Temperature.of("18"),
+            intervals = setOf(mondayMorning)
+        )
+        heatingProfilesRepository.givenProfile(work)
+        areaHeatingProfilesRepository.givenFollows(areaId, work.uuid)
+
+        // When
+        val result = sut.execute(areaId)
+
+        // Then
+        withClue("the schedule should be the one of the profile") {
+            result.shouldBeRight() shouldBe HeatingScheduleView.from(Temperature.of("18"), listOf(mondayMorning))
+        }
     }
 
     @Test

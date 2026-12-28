@@ -12,7 +12,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Heater
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Sensor
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.SensorReadingsFailure
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
@@ -38,7 +37,7 @@ import java.util.UUID
 class EvaluateHeatingStateService(
     private val registeredDeviceDrivers: RegisteredDeviceDrivers,
     private val areasWithDevicesRepository: AreasWithDevicesRepository,
-    private val temperatureSettingsRepository: TemperatureSettingsRepository,
+    private val scheduleFinder: AreaHeatingScheduleFinder,
     private val strategySelector: HeatingStrategySelector,
     private val heatingSettingsRepository: HeatingSettingsRepository,
     private val timeProvider: TimeProvider,
@@ -173,8 +172,8 @@ class EvaluateHeatingStateService(
         }
 
     private fun targetTemperatureOf(areaId: UUID, currentTime: LocalDateTime): Temperature? =
-        temperatureSettingsRepository.findAreaSetting(areaId)
-            .onLeft { logger.error("Failed to retrieve temperature settings for area '$areaId': $it") }
+        scheduleFinder.findScheduleOf(areaId)
+            .onLeft { logger.error("Failed to retrieve the heating schedule for area '$areaId': $it") }
             .getOrNull()
             ?.targetTemperatureAt(currentTime.dayOfWeek, currentTime.toLocalTime())
 

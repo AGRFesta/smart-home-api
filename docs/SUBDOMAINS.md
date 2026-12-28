@@ -168,9 +168,10 @@ only, hence healthy.
 their service implementations (`application/usecases/<subdomain>/`, same-named subpackage as the
 interface each service implements) and the outbound ports (`application/ports/outbounds/...`)
 follow the same partition, including a `heating` subpackage (`HeatingEvaluationRequester`,
-`HeatingSettingsRepository`, `HeatingProfilesRepository`). One asymmetry remains on the outbound
-side: four cross-cutting ports (`Cache`, `RandomGenerator`, `TimeProvider`, `UnitOfWork`) stay loose
-at the top level. Only the inbound side bans loose top-level interfaces. This makes the subdomains
-explicit bounded contexts inside the monolith and is the near-zero-cost precursor of a possible
+`HeatingSettingsRepository`, `HeatingProfilesRepository`, `AreaHeatingProfilesRepository`). One
+asymmetry remains on the outbound side: four cross-cutting ports (`Cache`, `RandomGenerator`,
+`TimeProvider`, `UnitOfWork`) stay loose at the top level. Only the inbound side bans loose
+top-level interfaces. This makes the subdomains explicit bounded contexts inside the monolith and is
+the near-zero-cost precursor of a possible
 future extraction; ArchUnit enforces the domain dependency matrix, and a rule pairing each use case
 package with its subdomain is a possible follow-up.

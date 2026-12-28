@@ -10,6 +10,7 @@ import io.mockk.coEvery
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
 import kotlinx.coroutines.runBlocking
+import org.agrfesta.sh.api.controllers.HeatingProfileResponse
 import org.agrfesta.sh.api.controllers.HeatingScheduleResponse
 import org.agrfesta.sh.api.controllers.authenticated
 import org.agrfesta.sh.api.core.application.ports.outbounds.Cache
@@ -93,6 +94,36 @@ class HeatingChangeIntegrationTest(
         withClue("the new target should stay saved when the command to the heater fails") {
             schedule.defaultTemperature shouldBe Temperature.of("22").value
         }
+    }
+
+    @Test fun `assignHeatingProfile() turns the Smarther ON when the target rises from 19 to 22 degrees`() {
+        // Given
+        val areaId = givenAreaWithSmarther(current = "20.0", target = "19")
+        netatmoClientAsserter.givenSetStatusResponse(aJsonNode())
+        val warmProfileId = given()
+            .contentType(ContentType.JSON)
+            .authenticated()
+            .body("""{"name": "Comfort", "defaultTemperature": 22, "intervals": []}""")
+            .`when`()
+            .post("/heating/profiles")
+            .then()
+            .statusCode(201)
+            .extract()
+            .`as`(HeatingProfileResponse::class.java)
+            .id
+
+        // When
+        given()
+            .contentType(ContentType.JSON)
+            .authenticated()
+            .body("""{"profileId": "$warmProfileId"}""")
+            .`when`()
+            .put("/areas/$areaId/heating-profile")
+            .then()
+            .statusCode(204)
+
+        // Then
+        assertOnIsSent()
     }
 
     private fun givenAreaWithSmarther(current: String, target: String): UUID {

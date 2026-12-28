@@ -1,0 +1,25 @@
+meta {
+  name: Assign Heating Profile
+  type: http
+  seq: 2
+}
+
+put {
+  url: {{BASE_URL}}/areas/:areaId/heating-profile
+  body: json
+  auth: inherit
+}
+
+params:path {
+  areaId: 00000000-0000-0000-0000-000000000000
+}
+
+auth:bearer {
+  token: {{API_TOKEN}}
+}
+
+body:json {
+  {
+    "profileId": "00000000-0000-0000-0000-000000000000"
+  }
+}

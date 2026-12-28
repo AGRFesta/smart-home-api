@@ -6,7 +6,17 @@ import io.mockk.mockk
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Sensor
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.SharedHeater
+import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
 import org.agrfesta.sh.api.core.domain.devices.Device
+import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
+import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeHeatingProfilesRepository
+
+/** A finder for the tests where no area follows a profile: the schedules come from [ownSchedules] only. */
+fun aScheduleFinderWithoutProfiles(ownSchedules: TemperatureSettingsRepository) = AreaHeatingScheduleFinder(
+    FakeAreaHeatingProfilesRepository(FakeAreasRepository(), FakeHeatingProfilesRepository()),
+    ownSchedules
+)
 
 fun Device.toSensorMockk(factory: ProviderDevicesFactory): Sensor {
     val dto = this

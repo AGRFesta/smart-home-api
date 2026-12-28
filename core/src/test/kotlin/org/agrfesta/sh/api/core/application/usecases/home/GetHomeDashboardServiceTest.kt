@@ -20,6 +20,7 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.devices.SharedHeater
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldFailure
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldSuccess
+import org.agrfesta.sh.api.core.application.usecases.heating.aScheduleFinderWithoutProfiles
 import org.agrfesta.sh.api.core.domain.alerts.AlertLifecycle
 import org.agrfesta.sh.api.core.domain.alerts.AlertStatus
 import org.agrfesta.sh.api.core.domain.alerts.AlertTarget
@@ -93,7 +94,7 @@ class GetHomeDashboardServiceTest {
         heatingSettings,
         areasWithDevicesRepository,
         sensorsCurrentReadingsRepository,
-        temperatureSettingsRepository,
+        aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
         timeProvider,
         alertsRepository,
         catalog

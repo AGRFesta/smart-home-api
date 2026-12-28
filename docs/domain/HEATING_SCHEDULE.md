@@ -7,6 +7,9 @@ An area's heating schedule (`AreaTemperatureSetting`) holds one **default temper
 the **days of the week** on which it starts. The target temperature of an area at a given moment is
 the temperature of the interval active at that moment of the week, otherwise the default temperature.
 
+An area that follows a heating profile uses the schedule of the profile in place of its own.
+[`HEATING_PROFILE.md`](HEATING_PROFILE.md) owns that rule.
+
 The heating evaluation and `GET /home` ask for the target at the current day and time.
 [`api/areas.md`](../api/areas.md#put-areasareaidheating-schedule) owns the REST contract of the
 schedule; this file owns the decisions behind the model.

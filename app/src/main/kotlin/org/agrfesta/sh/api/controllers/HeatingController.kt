@@ -16,8 +16,6 @@ import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
-import tools.jackson.core.JacksonException
-import tools.jackson.databind.JsonNode
 import tools.jackson.databind.ObjectMapper
 import java.util.UUID
 
@@ -55,7 +53,7 @@ class HeatingController(
     }
 
     private fun parseEnabled(body: String): Boolean? =
-        readJsonObject(body)?.get("enabled")?.takeIf { it.isBoolean }?.booleanValue()
+        objectMapper.readJsonObject(body)?.get("enabled")?.takeIf { it.isBoolean }?.booleanValue()
 
     /**
      * Sets the shared heating strategy. The name is matched ignoring case and surrounding spaces,
@@ -82,14 +80,8 @@ class HeatingController(
     }
 
     private fun parseStrategy(body: String): SharedHeatingStrategy? =
-        readJsonObject(body)?.get("strategy")?.takeIf { it.isString }?.stringValue()
+        objectMapper.readJsonObject(body)?.get("strategy")?.takeIf { it.isString }?.stringValue()
             ?.let { SharedHeatingStrategy.fromName(it) }
-
-    private fun readJsonObject(body: String): JsonNode? = try {
-        objectMapper.readTree(body)?.takeIf { it.isObject }
-    } catch (_: JacksonException) {
-        null
-    }
 }
 
 data class HeatingEnabledResponse(

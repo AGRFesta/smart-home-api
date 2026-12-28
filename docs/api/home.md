@@ -47,7 +47,7 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 | `areas[].name` | `string` | Area display name |
 | `areas[].measurements.heating` | `HeatingMeasurements` | Always present |
 | `areas[].measurements.heating.currentTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places; `null` if no reading available |
-| `areas[].measurements.heating.targetTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places. `null` if no heater is assigned to the area. Otherwise the target that the area's temperature setting gives for the current day and time in the local time zone of the home, whatever the value of `heating.enabled`: the temperature of the schedule interval active at that moment of the week, otherwise the area's default temperature; `null` if the area has no temperature setting |
+| `areas[].measurements.heating.targetTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places. `null` if no heater is assigned to the area. Otherwise the target that the area's heating schedule gives for the current day and time in the local time zone of the home, whatever the value of `heating.enabled`: the temperature of the schedule interval active at that moment of the week, otherwise the default temperature of the schedule. The schedule is the one of the [heating profile](areas.md#put-areasareaidheating-profile) that the area follows, otherwise the area's own; `null` if the area has neither |
 | `areas[].measurements.humidity` | `HumidityMeasurements` | Always present |
 | `areas[].measurements.humidity.relative` | `FieldResult<number \| null>` | Relative humidity %; `null` if no reading available |
 | `areas[].activeAlerts` | `FieldResult<AlertType[]>` | Types of the `OPEN` alerts targeting the area's devices (e.g. `BATTERY_LOW`); empty array when none. A minimal projection of the [alert store](alerts.md) — for the full detail follow `GET /alerts` |
@@ -93,8 +93,8 @@ body is a `HomeDashboardResponse` (identical schema to `GET /home`).
 1. **Initial event** — sent immediately on connection, carrying the current dashboard. The client does not wait
    for the first change.
 2. **Update events** — one full payload is pushed after every completed device-polling cycle and immediately
-   after any heating configuration change (target temperature, heating schedule, shared strategy, heating
-   enabled flag).
+   after any heating configuration change (target temperature, heating schedule, heating profile of an area,
+   shared strategy, heating enabled flag).
 3. **Keep-alive** — a comment-only line (`: ping`) is emitted periodically so idle connections are not closed by
    proxies or load balancers. Clients ignore comment lines automatically.
 

@@ -25,7 +25,7 @@ to the fields the endpoint declares; an unknown field never causes a `400`.
 | `GET`    | `/home/stream` | [home](home.md#get-homestream) | SSE stream — pushes the dashboard on every home-state change |
 | `PUT`    | `/heating/enabled` | [heating](heating.md#put-heatingenabled) | Switch heating on or off (the `heating.enabled` flag); disabling turns every heater off |
 | `PUT`    | `/heating/strategy` | [heating](heating.md#put-heatingstrategy) | Set the shared heating strategy (the `heating.strategy` property) |
-| `POST`   | `/heating/profiles` | [heating](heating.md#post-heatingprofiles) | Create a heating profile: a schedule with a name, which belongs to no area |
+| `POST`   | `/heating/profiles` | [heating](heating.md#post-heatingprofiles) | Create a heating profile: a schedule with a name, which areas can follow |
 | `GET`    | `/heating/profiles` | [heating](heating.md#get-heatingprofiles) | List the heating profiles, sorted by name |
 | `POST`   | `/areas` | [areas](areas.md#post-areas) | Create a new area |
 | `GET`    | `/areas` | [areas](areas.md#get-areas) | List all areas |
@@ -36,9 +36,12 @@ to the fields the endpoint declares; an unknown field never causes a `400`.
 | `DELETE` | `/areas/{areaId}/sensors/{deviceId}` | [areas](areas.md#delete-areasareaidsensorsdeviceid) | Unassign a sensor from an area |
 | `PUT`    | `/areas/{areaId}/actuators/{deviceId}` | [areas](areas.md#put-areasareaidactuatorsdeviceid) | Assign a device as actuator to an area |
 | `DELETE` | `/areas/{areaId}/actuators/{deviceId}` | [areas](areas.md#delete-areasareaidactuatorsdeviceid) | Unassign an actuator from an area |
-| `GET`    | `/areas/{areaId}/heating-schedule` | [areas](areas.md#get-areasareaidheating-schedule) | Get the heating schedule for an area |
-| `PUT`    | `/areas/{areaId}/heating-schedule` | [areas](areas.md#put-areasareaidheating-schedule) | Create or replace the heating schedule for an area |
-| `DELETE` | `/areas/{areaId}/heating-schedule` | [areas](areas.md#delete-areasareaidheating-schedule) | Delete the heating schedule for an area |
+| `GET`    | `/areas/{areaId}/heating-schedule` | [areas](areas.md#get-areasareaidheating-schedule) | Get the heating schedule that an area uses: the one of the profile it follows, otherwise its own |
+| `PUT`    | `/areas/{areaId}/heating-schedule` | [areas](areas.md#put-areasareaidheating-schedule) | Create or replace the own heating schedule of an area |
+| `DELETE` | `/areas/{areaId}/heating-schedule` | [areas](areas.md#delete-areasareaidheating-schedule) | Delete the own heating schedule of an area |
+| `GET`    | `/areas/{areaId}/heating-profile` | [areas](areas.md#get-areasareaidheating-profile) | Get the id of the heating profile that an area follows |
+| `PUT`    | `/areas/{areaId}/heating-profile` | [areas](areas.md#put-areasareaidheating-profile) | Make an area follow a heating profile |
+| `DELETE` | `/areas/{areaId}/heating-profile` | [areas](areas.md#delete-areasareaidheating-profile) | Make an area follow no heating profile |
 
 ---
 

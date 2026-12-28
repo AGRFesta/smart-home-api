@@ -1,0 +1,122 @@
+package org.agrfesta.sh.api
+
+import io.kotest.assertions.arrow.core.shouldBeRight
+import io.kotest.assertions.withClue
+import io.kotest.matchers.comparables.shouldBeEqualComparingTo
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.shouldBe
+import io.restassured.RestAssured.given
+import io.restassured.http.ContentType
+import io.restassured.path.json.JsonPath
+import org.agrfesta.sh.api.controllers.HeatingProfileResponse
+import org.agrfesta.sh.api.controllers.HeatingScheduleResponse
+import org.agrfesta.sh.api.controllers.authenticated
+import org.agrfesta.sh.api.core.application.ports.outbounds.areas.ActuatorsAssignmentsRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
+import org.agrfesta.sh.api.core.domain.commons.Temperature
+import org.agrfesta.sh.api.core.domain.devices.DeviceModel
+import org.agrfesta.sh.api.core.domain.devices.Provider
+import org.agrfesta.sh.api.domain.anActuatorProviderData
+import org.agrfesta.sh.api.domain.anArea
+import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
+import org.junit.jupiter.api.Test
+import java.math.BigDecimal
+import java.util.UUID
+
+class AreaHeatingProfileIntegrationTest(
+    private val areasRepository: AreasRepository,
+    private val devicesRepository: DevicesRepository,
+    private val actuatorsAssignmentsRepository: ActuatorsAssignmentsRepository,
+    private val temperatureSettingsRepository: TemperatureSettingsRepository
+) : AbstractIntegrationTest() {
+
+    @Test fun `assignHeatingProfile() makes the area use the schedule of the profile in place of its own`() {
+        // Given
+        val areaId = givenAreaWithHeater()
+        temperatureSettingsRepository.createSetting(
+            anAreaTemperatureSetting(areaId = areaId, defaultTemperature = Temperature.of("19"))
+        ).shouldBeRight()
+        val frostProtectionId = createProfile(name = "Antigelo", defaultTemperature = "7")
+
+        // When
+        assignProfile(areaId, frostProtectionId)
+
+        // Then
+        withClue("the area should follow the assigned profile") {
+            getJson("/areas/$areaId/heating-profile").getString("profileId") shouldBe frostProtectionId.toString()
+        }
+        withClue("the schedule of the area should be the one of the profile") {
+            given().authenticated().`when`().get("/areas/$areaId/heating-schedule").then().statusCode(200)
+                .extract().`as`(HeatingScheduleResponse::class.java)
+                .defaultTemperature shouldBeEqualComparingTo BigDecimal("7")
+        }
+        withClue("the dashboard should show the target of the profile") {
+            BigDecimal(getJson("/home").getString("$TARGET.value")) shouldBeEqualComparingTo BigDecimal("7")
+        }
+    }
+
+    @Test fun `removeHeatingProfile() leaves an area without its own schedule with no profile and no target`() {
+        // Given
+        val areaId = givenAreaWithHeater()
+        assignProfile(areaId, createProfile(name = "Antigelo", defaultTemperature = "7"))
+
+        // When
+        given().authenticated().`when`().delete("/areas/$areaId/heating-profile").then().statusCode(204)
+
+        // Then
+        withClue("the area should follow no profile") {
+            getJson("/areas/$areaId/heating-profile").getString("profileId").shouldBeNull()
+        }
+        val home = getJson("/home")
+        withClue("the dashboard should show no target") {
+            home.getString("$TARGET.type") shouldBe "success"
+            home.getString("$TARGET.value").shouldBeNull()
+        }
+    }
+
+    /** The dashboard shows a target only for an area with a heater. */
+    private fun givenAreaWithHeater(): UUID {
+        val area = anArea()
+        areasRepository.save(area)
+        val heaterId = randomGenerator.uuid()
+        devicesRepository.create(
+            heaterId,
+            anActuatorProviderData(provider = Provider.NETATMO, model = DeviceModel("netatmo/Smarther"))
+        ).shouldBeRight()
+        actuatorsAssignmentsRepository.assign(area.uuid, heaterId).shouldBeRight()
+        return area.uuid
+    }
+
+    private fun createProfile(name: String, defaultTemperature: String): UUID =
+        given()
+            .contentType(ContentType.JSON)
+            .authenticated()
+            .body("""{"name": "$name", "defaultTemperature": $defaultTemperature, "intervals": []}""")
+            .`when`()
+            .post("/heating/profiles")
+            .then()
+            .statusCode(201)
+            .extract()
+            .`as`(HeatingProfileResponse::class.java)
+            .id
+
+    private fun assignProfile(areaId: UUID, profileId: UUID) {
+        given()
+            .contentType(ContentType.JSON)
+            .authenticated()
+            .body("""{"profileId": "$profileId"}""")
+            .`when`()
+            .put("/areas/$areaId/heating-profile")
+            .then()
+            .statusCode(204)
+    }
+
+    private fun getJson(path: String): JsonPath =
+        given().authenticated().`when`().get(path).then().statusCode(200).extract().body().jsonPath()
+
+    private companion object {
+        const val TARGET = "areas[0].measurements.heating.targetTemperature"
+    }
+}
