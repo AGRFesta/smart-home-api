@@ -3,6 +3,7 @@ package org.agrfesta.sh.api.core.application.usecases.heating
 import arrow.core.right
 import io.mockk.every
 import io.mockk.mockk
+import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Sensor
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.SharedHeater
@@ -10,6 +11,7 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.settings.Temperature
 import org.agrfesta.sh.api.core.domain.devices.Device
 import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeHeaterStatesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingProfilesRepository
 
 /** A finder for the tests where no area follows a profile: the schedules come from [ownSchedules] only. */
@@ -17,6 +19,10 @@ fun aScheduleFinderWithoutProfiles(ownSchedules: TemperatureSettingsRepository) 
     FakeAreaHeatingProfilesRepository(FakeAreasRepository(), FakeHeatingProfilesRepository()),
     ownSchedules
 )
+
+/** A commander for the tests where the stored states and the stream updates are not the subject. */
+fun aHeaterCommander(devices: DevicesRepository) =
+    HeaterCommander(FakeHeaterStatesRepository(devices), mockk(relaxUnitFun = true))
 
 fun Device.toSensorMockk(factory: ProviderDevicesFactory): Sensor {
     val dto = this

@@ -43,7 +43,8 @@ script — still falls under the rule above.
 ## Architecture Quick Reference
 - **Stack:** Kotlin 2.4, Spring Boot 4.2, PostgreSQL (JDBC), Redis, Flyway, Ktor (HTTP client), Arrow-kt.
 - **Pattern:** Hexagonal (Inbound/Outbound).
-- **Persistence:** JDBC Template / Spring Data JDBC (No JPA). Flyway for DB migrations.
+- **Persistence:** JDBC Template / Spring Data JDBC (No JPA). Flyway for DB migrations:
+  at most one script per release, so extend the unreleased one (`docs/ARCHITECTURE.md` § Database Migrations).
 - **Cache:** Redis via `spring-boot-starter-data-redis`.
 - **Error Handling:** Functional via `Either<Failure, T>`.
 

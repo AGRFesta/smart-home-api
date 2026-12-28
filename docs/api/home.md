@@ -25,7 +25,8 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
       "measurements": {
         "heating": {
           "currentTemperature": { "type": "success", "value": 21.5 },
-          "targetTemperature":  { "type": "success", "value": 22.0 }
+          "targetTemperature":  { "type": "success", "value": 22.0 },
+          "heaterOn":           { "type": "success", "value": true }
         },
         "humidity": {
           "relative": { "type": "success", "value": 45.5 }
@@ -41,13 +42,14 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 
 | Field | Type | Notes |
 |---|---|---|
-| `globalState.heatingActive` | `FieldResult<boolean>` | Whether heating is enabled: the `heating.enabled` flag, set by [`PUT /heating/enabled`](heating.md#put-heatingenabled). It does not say whether a heater is on; a missing flag reads as `false` |
+| `globalState.heatingActive` | `FieldResult<boolean>` | Whether heating is enabled: the `heating.enabled` flag, set by [`PUT /heating/enabled`](heating.md#put-heatingenabled). It does not say whether a heater is on, which `heaterOn` reports for each area; a missing flag reads as `false` |
 | `globalState.strategy` | `FieldResult<"ECONOMY" \| "COMFORT" \| null>` | Shared heating strategy: the `heating.strategy` property, set by [`PUT /heating/strategy`](heating.md#put-heatingstrategy); `null` if none configured |
 | `areas[].id` | `UUID` | Area identifier |
 | `areas[].name` | `string` | Area display name |
 | `areas[].measurements.heating` | `HeatingMeasurements` | Always present |
 | `areas[].measurements.heating.currentTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places; `null` if no reading available |
 | `areas[].measurements.heating.targetTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places. `null` if no heater is assigned to the area. Otherwise the target that the area's heating schedule gives for the current day and time in the local time zone of the home, whatever the value of `heating.enabled`: the temperature of the schedule interval active at that moment of the week, otherwise the default temperature of the schedule. The schedule is the one of the [heating profile](areas.md#put-areasareaidheating-profile) that the area follows, otherwise the area's own; `null` if the area has neither |
+| `areas[].measurements.heating.heaterOn` | `FieldResult<boolean \| null>` | Whether at least one heater of the area is on: the last command it executed is ON. `null` if no heater is assigned to the area. A field failure if no heater of the area is on and the state of at least one is unknown, because it has never executed a command, or if the states cannot be read. The state is not read from the device: see [Whether a heater is on](../domain/DEVICES.md#whether-a-heater-is-on) |
 | `areas[].measurements.humidity` | `HumidityMeasurements` | Always present |
 | `areas[].measurements.humidity.relative` | `FieldResult<number \| null>` | Relative humidity %; `null` if no reading available |
 | `areas[].activeAlerts` | `FieldResult<AlertType[]>` | Types of the `OPEN` alerts targeting the area's devices (e.g. `BATTERY_LOW`); empty array when none. A minimal projection of the [alert store](alerts.md) — for the full detail follow `GET /alerts` |
@@ -94,7 +96,8 @@ body is a `HomeDashboardResponse` (identical schema to `GET /home`).
    for the first change.
 2. **Update events** — one full payload is pushed after every completed device-polling cycle and immediately
    after any heating configuration change (target temperature, heating schedule, heating profile of an area,
-   content of a heating profile, shared strategy, heating enabled flag).
+   content of a heating profile, shared strategy, heating enabled flag) and after every ON or OFF command that a
+   heater executes.
 3. **Keep-alive** — a comment-only line (`: ping`) is emitted periodically so idle connections are not closed by
    proxies or load balancers. Clients ignore comment lines automatically.
 

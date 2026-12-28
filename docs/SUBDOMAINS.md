@@ -168,7 +168,8 @@ only, hence healthy.
 their service implementations (`application/usecases/<subdomain>/`, same-named subpackage as the
 interface each service implements) and the outbound ports (`application/ports/outbounds/...`)
 follow the same partition, including a `heating` subpackage (`HeatingEvaluationRequester`,
-`HeatingSettingsRepository`, `HeatingProfilesRepository`, `AreaHeatingProfilesRepository`). One
+`HeatingSettingsRepository`, `HeatingProfilesRepository`, `AreaHeatingProfilesRepository`,
+`HeaterStatesRepository`). One
 asymmetry remains on the outbound side: four cross-cutting ports (`Cache`, `RandomGenerator`,
 `TimeProvider`, `UnitOfWork`) stay loose at the top level. Only the inbound side bans loose
 top-level interfaces. This makes the subdomains explicit bounded contexts inside the monolith and is

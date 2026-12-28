@@ -51,14 +51,16 @@ class HeatingDisableDuringEvaluationTest {
         strategySelector,
         heatingSettings,
         timeProvider,
-        heatingActuationLock
+        heatingActuationLock,
+        aHeaterCommander(devicesRepository)
     )
     private val disable = SetHeatingEnabledService(
         heatingSettings,
         homeStateRefreshPublisher,
         registeredDeviceDrivers,
         heatingActuationLock,
-        mockk<HeatingEvaluationRequester>(relaxUnitFun = true)
+        mockk<HeatingEvaluationRequester>(relaxUnitFun = true),
+        aHeaterCommander(devicesRepository)
     )
 
     init {

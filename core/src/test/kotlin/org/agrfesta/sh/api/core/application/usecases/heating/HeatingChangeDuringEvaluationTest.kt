@@ -57,7 +57,8 @@ class HeatingChangeDuringEvaluationTest {
         strategySelector,
         heatingSettings,
         timeProvider,
-        HeatingActuationLock()
+        HeatingActuationLock(),
+        aHeaterCommander(devicesRepository)
     )
     private lateinit var requestedEvaluation: Thread
     private val requester = object : HeatingEvaluationRequester {

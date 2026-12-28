@@ -25,6 +25,8 @@ import org.agrfesta.sh.api.domain.anAreaWithDevicesView
 import org.agrfesta.sh.api.utils.FakeAlertsRepository
 import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeDevicesRepository
+import org.agrfesta.sh.api.utils.FakeHeaterStatesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.agrfesta.sh.api.utils.FakeSensorsCurrentReadingsRepository
@@ -56,7 +58,8 @@ class GetHomeDashboardHeatingProfileTest {
         AreaHeatingScheduleFinder(areaHeatingProfilesRepository, temperatureSettingsRepository),
         timeProvider,
         FakeAlertsRepository(),
-        DeviceModelCatalog(listOf(aDevicePrototype(model = heaterModel, driverType = Heater::class)))
+        DeviceModelCatalog(listOf(aDevicePrototype(model = heaterModel, driverType = Heater::class))),
+        FakeHeaterStatesRepository(FakeDevicesRepository())
     )
 
     init {

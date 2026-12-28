@@ -41,7 +41,8 @@ class EvaluateHeatingStateService(
     private val strategySelector: HeatingStrategySelector,
     private val heatingSettingsRepository: HeatingSettingsRepository,
     private val timeProvider: TimeProvider,
-    private val heatingActuationLock: HeatingActuationLock
+    private val heatingActuationLock: HeatingActuationLock,
+    private val heaterCommander: HeaterCommander
 ) : EvaluateHeatingStateUseCase {
 
     private val logger by LoggerDelegate()
@@ -76,7 +77,7 @@ class EvaluateHeatingStateService(
             HeaterActionOutcome(
                 heater.uuid,
                 HeaterCommand.OFF,
-                callHeater(logger) { heater.off() }.toActuationOutcome()
+                heaterCommander.turnOff(heater).toActuationOutcome()
             )
         }
         val decidedOutcomes = areasByHeater.map { (heater, areas) ->
@@ -108,8 +109,8 @@ class EvaluateHeatingStateService(
         val command = decide(snapshots)
         logger.info("Heating decision for heater '$uuid': $command (snapshots: $snapshots)")
         val outcome = when (command) {
-            HeaterCommand.ON -> callHeater(logger) { on() }.toActuationOutcome()
-            HeaterCommand.OFF -> callHeater(logger) { off() }.toActuationOutcome()
+            HeaterCommand.ON -> heaterCommander.turnOn(this).toActuationOutcome()
+            HeaterCommand.OFF -> heaterCommander.turnOff(this).toActuationOutcome()
             HeaterCommand.NONE -> ActuationOutcome.NotNeeded
         }
         return HeaterActionOutcome(uuid, command, outcome)

@@ -34,8 +34,9 @@ no heater.
   commands. The heaters therefore end up off. The wait has no limit of its own: it ends when the
   provider calls of the evaluation end, each one bounded by its own timeout.
 
-A save sends one update to the clients of [`GET /home/stream`](home.md#get-homestream), and
-[`GET /home`](home.md#get-home) reports the flag as `globalState.heatingActive`.
+A save sends one update to the clients of [`GET /home/stream`](home.md#get-homestream), and each OFF that
+succeeds sends another. [`GET /home`](home.md#get-home) reports the flag as `globalState.heatingActive`,
+and whether the heaters of an area are on as `heaterOn`. A heater whose OFF failed keeps its previous state.
 
 ### Authentication
 

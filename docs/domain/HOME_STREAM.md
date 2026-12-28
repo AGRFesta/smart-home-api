@@ -23,6 +23,9 @@ clients where a persistent connection is not suitable (widgets, Wear OS, one-off
  (PUT /heating/…)        │                       HomeStateRefreshPublisher  (outbound port)
             ───► Set / Replace / Delete ──onRight──►        │                             │
                          │   *Service                       │                             │
+                         │                                  │                             │
+ heater command          │                                  │                             │
+ (ON / OFF) ───► HeaterCommander ──state stored──►          │                             │
                          └──────────────────────────────────┼─────────────────────────────┘
                                                             │ publish()
                                                             ▼
@@ -55,6 +58,7 @@ On connection, `HomeController.getHomeStream()` calls `HomeStreamBroadcaster.reg
 | Change of the heating profile an area follows | `AssignHeatingProfileToAreaService`, `RemoveHeatingProfileFromAreaService` | Immediately on successful save |
 | Update of a heating profile | `UpdateHeatingProfileService` | Immediately on successful save |
 | Shared strategy / heating-enabled change | `SetHeatingStrategyService`, `SetHeatingEnabledService` | Immediately on successful upsert |
+| ON or OFF command executed by a heater | `HeaterCommander`, for the heating evaluation and the heating disable | Immediately, once the new state of the heater is stored; also when the command does not change the state |
 
 A trigger only fires on the **success** path of the originating operation. If a polling cycle fails, no event is
 published and clients retain their last received state.
@@ -69,7 +73,8 @@ need no dedicated trigger — they ride the existing one.
 
 Stream cadence is governed entirely by the existing polling interval — **no separate timer is introduced**.
 Configuration changes bypass that interval and push immediately, because a user-initiated change (e.g. raising the
-heating target) must be reflected at once rather than after up to a minute.
+heating target) must be reflected at once rather than after up to a minute. The commands to the heaters bypass it too:
+the heating evaluation sends one to every heater at least every 15 minutes while heating is enabled.
 
 A comment-only keep-alive (`: ping`) is emitted on a fixed interval (`home.stream.keep-alive-ms`, default 30 s) so
 idle connections survive proxies and load balancers.
