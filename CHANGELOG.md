@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-28
+
 ### Added
 - Serve the web dashboard under `/admin` on the domain of the API; every other path still reaches the backend. (#325)
 - Add `POST /heating/profiles` and `GET /heating/profiles` to create and list heating profiles: schedules with a unique name. (#330)
