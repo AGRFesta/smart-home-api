@@ -1,0 +1,26 @@
+meta {
+  name: Create Heating Profile
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{BASE_URL}}/heating/profiles
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "name": "Weekend",
+    "defaultTemperature": 19.0,
+    "intervals": [
+      {
+        "temperature": 21.0,
+        "startTime": "08:00",
+        "endTime": "23:00",
+        "days": ["SATURDAY"]
+      }
+    ]
+  }
+}

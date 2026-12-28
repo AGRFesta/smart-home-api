@@ -25,6 +25,8 @@ to the fields the endpoint declares; an unknown field never causes a `400`.
 | `GET`    | `/home/stream` | [home](home.md#get-homestream) | SSE stream — pushes the dashboard on every home-state change |
 | `PUT`    | `/heating/enabled` | [heating](heating.md#put-heatingenabled) | Switch heating on or off (the `heating.enabled` flag); disabling turns every heater off |
 | `PUT`    | `/heating/strategy` | [heating](heating.md#put-heatingstrategy) | Set the shared heating strategy (the `heating.strategy` property) |
+| `POST`   | `/heating/profiles` | [heating](heating.md#post-heatingprofiles) | Create a heating profile: a schedule with a name, which belongs to no area |
+| `GET`    | `/heating/profiles` | [heating](heating.md#get-heatingprofiles) | List the heating profiles, sorted by name |
 | `POST`   | `/areas` | [areas](areas.md#post-areas) | Create a new area |
 | `GET`    | `/areas` | [areas](areas.md#get-areas) | List all areas |
 | `GET`    | `/areas/{id}` | [areas](areas.md#get-areasid) | Get a single area by id |

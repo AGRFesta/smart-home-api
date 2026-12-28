@@ -1,0 +1,316 @@
+package org.agrfesta.sh.api.controllers
+
+import arrow.core.left
+import arrow.core.right
+import com.ninjasquad.springmockk.MockkBean
+import io.kotest.assertions.withClue
+import io.kotest.matchers.shouldBe
+import io.mockk.every
+import org.agrfesta.sh.api.core.application.ports.inbounds.heating.CreateHeatingProfileUseCase
+import org.agrfesta.sh.api.core.application.ports.inbounds.heating.GetHeatingProfilesUseCase
+import org.agrfesta.sh.api.core.application.readmodels.heating.HeatingProfileView
+import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
+import org.agrfesta.sh.api.core.domain.commons.Temperature
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileCreationFailure
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNameConflict
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileRetrievalStorageFailure
+import org.agrfesta.sh.api.core.domain.failures.OverlappingIntervals
+import org.agrfesta.sh.api.core.domain.failures.ScheduleTemperatureOutOfRange
+import org.agrfesta.sh.api.core.domain.heating.HeatingProfileName
+import org.agrfesta.sh.api.core.serialization.JacksonConfiguration
+import org.agrfesta.sh.api.domain.aHeatingProfile
+import org.agrfesta.sh.api.security.SecurityConfig
+import org.junit.jupiter.api.DynamicTest.dynamicTest
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestFactory
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.context.annotation.Import
+import org.springframework.test.context.ActiveProfiles
+import org.springframework.test.context.TestConstructor
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.ResultMatcher
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
+import tools.jackson.databind.ObjectMapper
+import java.time.DayOfWeek.SATURDAY
+import java.time.LocalTime
+
+private const val ANTIGELO = """{"name": "Antigelo", "defaultTemperature": 7, "intervals": []}"""
+
+@WebMvcTest(HeatingProfilesController::class)
+@Import(SecurityConfig::class, JacksonConfiguration::class)
+@TestConstructor(autowireMode = TestConstructor.AutowireMode.ALL)
+@ActiveProfiles("test")
+class HeatingProfilesControllerMvcSliceTest(
+    private val mockMvc: MockMvc,
+    private val objectMapper: ObjectMapper,
+    @MockkBean private val createHeatingProfileUseCase: CreateHeatingProfileUseCase,
+    @MockkBean private val getHeatingProfilesUseCase: GetHeatingProfilesUseCase
+) {
+    private val authTestSupport = AuthTestSupport(mockMvc, objectMapper)
+
+    // /// createHeatingProfile /////////////////////////////////////////////////////////////////////////////////////////
+
+    @TestFactory fun `createHeatingProfile() auth tests`() = authTestSupport.dynamicTestsBy {
+        post("/heating/profiles")
+            .contentType("application/json")
+            .content(ANTIGELO)
+    }
+
+    @Test fun `createHeatingProfile() returns 201 with the created profile`() {
+        // Given
+        val interval = TemperatureInterval(
+            temperature = Temperature.of("21"),
+            startTime = LocalTime.of(8, 0),
+            endTime = LocalTime.of(23, 0),
+            days = setOf(SATURDAY)
+        )
+        val profile = aHeatingProfile(
+            name = "Weekend",
+            defaultTemperature = Temperature.of("19"),
+            intervals = setOf(interval)
+        )
+        every {
+            createHeatingProfileUseCase.execute(profile.name, profile.defaultTemperature, listOf(interval))
+        } returns HeatingProfileView.from(profile).right()
+
+        // When
+        val responseBody = mockMvc.perform(
+            post("/heating/profiles")
+                .contentType("application/json")
+                .authenticated()
+                .content(
+                    """
+                    {"name": " Weekend ", "defaultTemperature": 19, "intervals": [
+                        {"temperature": 21, "startTime": "08:00", "endTime": "23:00", "days": ["SATURDAY"]}
+                    ]}
+                    """.trimIndent()
+                )
+        )
+            .andExpect(status().isCreated)
+            .andReturn().response.contentAsString
+
+        // Then
+        withClue("the body should be the created profile, with its id and its schedule") {
+            objectMapper.readTree(responseBody) shouldBe objectMapper.readTree(
+                """
+                {"id": "${profile.uuid}", "name": "Weekend", "defaultTemperature": 19, "intervals": [
+                    {"temperature": 21, "startTime": "08:00", "endTime": "23:00", "days": ["SATURDAY"]}
+                ]}
+                """.trimIndent()
+            )
+        }
+    }
+
+    @TestFactory fun `createHeatingProfile() returns 400 when the name is missing or blank`() = listOf(
+        "a missing name" to "",
+        "an empty name" to """"name": "",""",
+        "a name of spaces" to """"name": "   ",""",
+    ).map { (case, nameField) ->
+        dynamicTest("$case is rejected") {
+            // When
+            val response = createExpecting(
+                status().isBadRequest,
+                """{$nameField "defaultTemperature": 7, "intervals": []}"""
+            )
+
+            // Then
+            withClue("the message should say that the name is blank") {
+                response.message shouldBe "The name of a heating profile must not be blank"
+            }
+        }
+    }
+
+    @TestFactory fun `createHeatingProfile() returns 400 when the name breaks a rule on its characters`() = listOf(
+        Triple(
+            "a name of 101 characters",
+            "a".repeat(101),
+            "The name of a heating profile must not exceed 100 characters"
+        ),
+        Triple(
+            "a name with a NUL character",
+            "Anti\\u0000gelo",
+            "The name of a heating profile must not contain control characters"
+        ),
+    ).map { (case, name, message) ->
+        dynamicTest("$case is rejected") {
+            // When
+            val response = createExpecting(
+                status().isBadRequest,
+                """{"name": "$name", "defaultTemperature": 7, "intervals": []}"""
+            )
+
+            // Then
+            withClue("the message should name the broken rule") { response.message shouldBe message }
+        }
+    }
+
+    @Test fun `createHeatingProfile() returns 400 when the default temperature is out of range`() {
+        // Given
+        val outOfRange = Temperature.of("4.99")
+        every {
+            createHeatingProfileUseCase.execute(HeatingProfileName.of("Antigelo"), outOfRange, emptyList())
+        } returns ScheduleTemperatureOutOfRange(outOfRange).left()
+
+        // When
+        val response = createExpecting(
+            status().isBadRequest,
+            """{"name": "Antigelo", "defaultTemperature": 4.99, "intervals": []}"""
+        )
+
+        // Then
+        withClue("the message should contain the rejected value and the two limits") {
+            response.message shouldBe "Invalid schedule temperature 4.99, expected from 5 to 30 °C"
+        }
+    }
+
+    @TestFactory fun `createHeatingProfile() returns 400 when an interval is not valid`() = listOf(
+        Triple(
+            "a temperature out of range",
+            """{"temperature": 30.01, "startTime": "07:00", "endTime": "09:00", "days": ["MONDAY"]}""",
+            "Invalid schedule temperature 30.01, expected from 5 to 30 °C"
+        ),
+        Triple(
+            "equal start and end times",
+            """{"temperature": 21, "startTime": "07:00", "endTime": "07:00", "days": ["MONDAY"]}""",
+            "An interval starts and ends at the same time."
+        ),
+        Triple(
+            "no days",
+            """{"temperature": 21, "startTime": "07:00", "endTime": "09:00"}""",
+            "An interval must declare at least one day"
+        ),
+    ).map { (case, interval, message) ->
+        dynamicTest("an interval with $case is rejected") {
+            // When
+            val response = createExpecting(
+                status().isBadRequest,
+                """{"name": "Lavoro", "defaultTemperature": 19, "intervals": [$interval]}"""
+            )
+
+            // Then
+            withClue("the message should name the broken rule") { response.message shouldBe message }
+        }
+    }
+
+    @Test fun `createHeatingProfile() returns 422 with problem detail when intervals overlap`() {
+        // Given
+        givenCreationOfAntigeloFailsWith(OverlappingIntervals)
+
+        // When
+        val response = mockMvc.perform(
+            post("/heating/profiles")
+                .contentType("application/json")
+                .authenticated()
+                .content(ANTIGELO)
+        )
+            .andExpect(status().isUnprocessableContent)
+            .andReturn().response
+
+        // Then
+        withClue("the 422 should be served as application/problem+json") {
+            response.contentType shouldBe "application/problem+json"
+        }
+        withClue("the problem detail should explain the failure and name the path of the request") {
+            objectMapper.readTree(response.contentAsString) shouldBe objectMapper.readTree(
+                """
+                {"type": "about:blank", "title": "Overlapping Intervals", "status": 422,
+                 "detail": "The provided heating intervals overlap.", "instance": "/heating/profiles"}
+                """.trimIndent()
+            )
+        }
+    }
+
+    @Test fun `createHeatingProfile() returns 409 when the name is in use`() {
+        // Given
+        givenCreationOfAntigeloFailsWith(HeatingProfileNameConflict)
+
+        // When
+        val response = createExpecting(status().isConflict, ANTIGELO)
+
+        // Then
+        withClue("the message should name the profile that already exists") {
+            response.message shouldBe "A heating profile 'Antigelo' already exists!"
+        }
+    }
+
+    @Test fun `createHeatingProfile() returns 500 when persistence fails`() {
+        // Given
+        givenCreationOfAntigeloFailsWith(HeatingProfileRepositoryError)
+
+        // When
+        val response = createExpecting(status().isInternalServerError, ANTIGELO)
+
+        // Then
+        withClue("the message should say that the save failed") {
+            response.message shouldBe "Internal server error while saving the heating profile."
+        }
+    }
+
+    // /// getHeatingProfiles ///////////////////////////////////////////////////////////////////////////////////////////
+
+    @TestFactory fun `getHeatingProfiles() auth tests`() = authTestSupport.dynamicTestsBy {
+        get("/heating/profiles")
+    }
+
+    @Test fun `getHeatingProfiles() returns 200 with the profiles in the order of the use case`() {
+        // Given
+        val frostProtection = aHeatingProfile(name = "antigelo", defaultTemperature = Temperature.of("7"))
+        val work = aHeatingProfile(name = "Lavoro", defaultTemperature = Temperature.of("18.5"))
+        every { getHeatingProfilesUseCase.execute() } returns
+            listOf(frostProtection, work).map(HeatingProfileView::from).right()
+
+        // When
+        val responseBody = mockMvc.perform(get("/heating/profiles").authenticated())
+            .andExpect(status().isOk)
+            .andReturn().response.contentAsString
+
+        // Then
+        withClue("the body should be an array with each profile, its id and its schedule") {
+            objectMapper.readTree(responseBody) shouldBe objectMapper.readTree(
+                """
+                [
+                    {"id": "${frostProtection.uuid}", "name": "antigelo", "defaultTemperature": 7, "intervals": []},
+                    {"id": "${work.uuid}", "name": "Lavoro", "defaultTemperature": 18.5, "intervals": []}
+                ]
+                """.trimIndent()
+            )
+        }
+    }
+
+    @Test fun `getHeatingProfiles() returns 500 when persistence fails`() {
+        // Given
+        every { getHeatingProfilesUseCase.execute() } returns HeatingProfileRetrievalStorageFailure.left()
+
+        // When
+        val responseBody = mockMvc.perform(get("/heating/profiles").authenticated())
+            .andExpect(status().isInternalServerError)
+            .andReturn().response.contentAsString
+
+        // Then
+        withClue("the message should say that the read failed") {
+            objectMapper.readValue(responseBody, MessageResponse::class.java).message shouldBe
+                "Internal server error while retrieving the heating profiles."
+        }
+    }
+
+    private fun givenCreationOfAntigeloFailsWith(failure: HeatingProfileCreationFailure) {
+        every {
+            createHeatingProfileUseCase.execute(HeatingProfileName.of("Antigelo"), Temperature.of("7"), emptyList())
+        } returns failure.left()
+    }
+
+    private fun createExpecting(expectedStatus: ResultMatcher, body: String): MessageResponse {
+        val responseBody = mockMvc.perform(
+            post("/heating/profiles")
+                .contentType("application/json")
+                .authenticated()
+                .content(body)
+        )
+            .andExpect(expectedStatus)
+            .andReturn().response.contentAsString
+        return objectMapper.readValue(responseBody, MessageResponse::class.java)
+    }
+}

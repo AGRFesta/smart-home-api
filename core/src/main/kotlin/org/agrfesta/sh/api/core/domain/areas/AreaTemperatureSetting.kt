@@ -20,7 +20,8 @@ fun scheduleTemperatureOutOfRangeMessage(temperature: Temperature): String {
     return "Invalid schedule temperature ${temperature.value.toPlainString()}, expected from $min to $max °C"
 }
 
-private fun requireScheduleTemperature(temperature: Temperature) =
+/** Throws an [IllegalArgumentException] when [temperature] is outside [SCHEDULE_TEMPERATURE_RANGE]. */
+internal fun requireScheduleTemperature(temperature: Temperature) =
     require(temperature in SCHEDULE_TEMPERATURE_RANGE) { scheduleTemperatureOutOfRangeMessage(temperature) }
 
 /**

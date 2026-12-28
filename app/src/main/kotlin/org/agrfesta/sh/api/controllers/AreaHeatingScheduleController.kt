@@ -4,8 +4,6 @@ import jakarta.servlet.http.HttpServletRequest
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.DeleteHeatingScheduleUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.GetHeatingScheduleUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.ReplaceHeatingScheduleUseCase
-import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
-import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval.Companion.INTERVAL_TIME_FORMAT
 import org.agrfesta.sh.api.core.domain.areas.scheduleTemperatureOutOfRangeMessage
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
@@ -20,7 +18,6 @@ import org.springframework.http.HttpStatus.NOT_FOUND
 import org.springframework.http.HttpStatus.NO_CONTENT
 import org.springframework.http.HttpStatus.OK
 import org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT
-import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
 import org.springframework.http.ResponseEntity.status
 import org.springframework.web.bind.annotation.DeleteMapping
@@ -31,14 +28,7 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
 import java.math.BigDecimal
-import java.net.URI
-import java.time.DayOfWeek
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeParseException
 import java.util.UUID
-
-private val timeFormatter = DateTimeFormatter.ofPattern(INTERVAL_TIME_FORMAT)
 
 @RestController
 @RequestMapping("/areas")
@@ -92,15 +82,7 @@ class AreaHeatingScheduleController(
         httpRequest: HttpServletRequest
     ): ResponseEntity<Any> {
         val (intervals, defaultTemperature) = try {
-            val domainIntervals = request.intervals.map {
-                TemperatureInterval(
-                    temperature = Temperature.of(it.temperature),
-                    startTime = parseTime(it.startTime),
-                    endTime = parseTime(it.endTime),
-                    days = it.days.orEmpty().map(::parseDay).toSet()
-                )
-            }
-            domainIntervals to Temperature.of(request.defaultTemperature)
+            request.intervals.map { it.toDomain() } to Temperature.of(request.defaultTemperature)
         } catch (e: IllegalArgumentException) {
             return status(BAD_REQUEST).body(MessageResponse(e.message ?: "Invalid request body"))
         }
@@ -113,17 +95,8 @@ class AreaHeatingScheduleController(
                 when (failure) {
                     is ScheduleTemperatureOutOfRange -> status(BAD_REQUEST)
                         .body(MessageResponse(scheduleTemperatureOutOfRangeMessage(failure.temperature)))
-                    OverlappingIntervals -> {
-                        val problem = ProblemDetail.forStatusAndDetail(
-                            UNPROCESSABLE_CONTENT,
-                            "The provided heating intervals overlap."
-                        )
-                        problem.title = "Overlapping Intervals"
-                        // Spring Framework 7 leaves type and instance null unless the code sets them.
-                        problem.type = URI.create("about:blank")
-                        problem.instance = URI.create(httpRequest.requestURI)
-                        status(UNPROCESSABLE_CONTENT).body(problem)
-                    }
+                    OverlappingIntervals -> status(UNPROCESSABLE_CONTENT)
+                        .body(overlappingIntervalsProblem(httpRequest.requestURI))
                     is AreaNotFound -> status(NOT_FOUND)
                         .body(MessageResponse("Area with id '$areaId' is missing!"))
                     HeatingScheduleRepositoryError -> status(INTERNAL_SERVER_ERROR)
@@ -134,29 +107,3 @@ class AreaHeatingScheduleController(
         )
     }
 }
-
-private fun parseTime(value: String): LocalTime =
-    try {
-        LocalTime.parse(value, timeFormatter)
-    } catch (e: DateTimeParseException) {
-        throw IllegalArgumentException("Invalid time format '$value', expected $INTERVAL_TIME_FORMAT")
-    }
-
-private fun parseDay(value: String?): DayOfWeek =
-    try {
-        DayOfWeek.valueOf(requireNotNull(value).trim().uppercase())
-    } catch (e: IllegalArgumentException) {
-        throw IllegalArgumentException("Invalid day '$value', expected one of ${DayOfWeek.entries}", e)
-    }
-
-data class HeatingScheduleRequest(
-    val defaultTemperature: BigDecimal,
-    val intervals: List<IntervalRequest>
-)
-
-data class IntervalRequest(
-    val temperature: BigDecimal,
-    val startTime: String,
-    val endTime: String,
-    val days: List<String?>? = null
-)
