@@ -343,6 +343,61 @@ Returned when the profile cannot be saved. The profile does not change.
 { "message": "Internal server error while saving the heating profile." }
 ```
 
+## DELETE /heating/profiles/{profileId}
+
+Deletes a heating profile that no area follows. The deletion changes no target temperature.
+
+### Authentication
+
+Bearer token required. Returns `401 Unauthorized` if the token is missing or invalid.
+
+### Path Parameters
+
+| Parameter   | Type   | Description                                                                              |
+|-------------|--------|------------------------------------------------------------------------------------------|
+| `profileId` | `UUID` | The id of a profile that [`GET /heating/profiles`](#get-heatingprofiles) lists |
+
+### Response `204 No Content`
+
+The profile is deleted. No response body.
+
+### Response `400 Bad Request`
+
+Returned when `profileId` is not a UUID.
+
+### Response `404 Not Found`
+
+Returned when no profile has this id.
+
+```json
+{ "message": "Heating profile with id '8b0de0c5-52b5-4f0e-8d3c-0d9a4a3f7f11' is missing!" }
+```
+
+### Response `409 Conflict`
+
+Returned when at least one area follows the profile. The profile is not deleted, and the areas keep
+following it. The message contains the names of all these areas, sorted ignoring case.
+
+```json
+{ "message": "Heating profile with id '8b0de0c5-52b5-4f0e-8d3c-0d9a4a3f7f11' is in use by the areas: Camera, Soggiorno" }
+```
+
+The message contains no name when the last area stops following the profile during the request. The same
+request can then succeed.
+
+```json
+{ "message": "Heating profile with id '8b0de0c5-52b5-4f0e-8d3c-0d9a4a3f7f11' was in use during the request, try again" }
+```
+
+### Response `500 Internal Server Error`
+
+Returned when the profile cannot be deleted, or when the names of the areas that follow it cannot be read.
+The profile is not deleted.
+
+```json
+{ "message": "Internal server error while deleting the heating profile." }
+```
+
 ## GET /heating/profiles
 
 Lists every heating profile, sorted by name ignoring case.

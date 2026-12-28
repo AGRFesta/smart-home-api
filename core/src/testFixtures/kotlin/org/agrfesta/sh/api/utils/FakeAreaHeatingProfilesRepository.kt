@@ -7,7 +7,6 @@ import arrow.core.raise.ensure
 import arrow.core.right
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.AreaHeatingProfilesRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingProfilesRepository
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileAssignmentFailure
@@ -21,16 +20,26 @@ import java.util.UUID
  * [followedProfileId]. [AreaHeatingProfilesRepositoryContract] keeps its outcomes aligned with the JDBC adapter.
  * Like the adapter, the fake holds one profile per area, and [assign] returns [AreaNotFound] or
  * [HeatingProfileNotFound] when [areas] or [profiles] does not hold the row that a foreign key requires.
- * [givenReadFails] makes every later [findProfileOf] return [HeatingProfileRepositoryError]; [givenWriteFails]
+ * It also makes [profiles] reject the deletion of a profile that a stored area follows.
+ * [givenReadFails] makes every later read return [HeatingProfileRepositoryError]; [givenWriteFails]
  * makes every later write return [HeatingProfileRepositoryError] and change nothing.
  */
 class FakeAreaHeatingProfilesRepository(
     private val areas: AreasRepository,
-    private val profiles: HeatingProfilesRepository
+    private val profiles: FakeHeatingProfilesRepository
 ) : AreaHeatingProfilesRepository {
     private val profileIdsByArea = mutableMapOf<UUID, UUID>()
     private var readFails = false
     private var writeFails = false
+
+    init {
+        // A deleted area follows no profile: in the database its row goes away with it.
+        profiles.isFollowed = { profileId ->
+            profileIdsByArea.any { (areaId, followedId) ->
+                followedId == profileId && areas.getAreaById(areaId).leftOrNull() !is AreaNotFound
+            }
+        }
+    }
 
     /** Makes the area follow the profile, with no check that either exists. */
     fun givenFollows(areaId: UUID, profileId: UUID) {
@@ -67,6 +76,17 @@ class FakeAreaHeatingProfilesRepository(
             HeatingProfileRepositoryError.left()
         } else {
             profiles.findAll().map { all -> all.find { it.uuid == profileIdsByArea[areaId] } }
+        }
+
+    override fun findNamesOfAreasFollowing(
+        profileId: UUID
+    ): Either<HeatingProfileRepositoryError, Collection<String>> =
+        if (readFails) {
+            HeatingProfileRepositoryError.left()
+        } else {
+            areas.getAll()
+                .mapLeft { HeatingProfileRepositoryError }
+                .map { all -> all.filter { profileIdsByArea[it.uuid] == profileId }.map { it.name } }
         }
 
     override fun remove(areaId: UUID): Either<HeatingProfileRepositoryError, Unit> {

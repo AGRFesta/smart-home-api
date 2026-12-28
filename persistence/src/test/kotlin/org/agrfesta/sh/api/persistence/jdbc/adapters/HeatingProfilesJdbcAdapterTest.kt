@@ -95,6 +95,46 @@ class HeatingProfilesJdbcAdapterTest : AbstractJdbcAdapterTest() {
         }
     }
 
+    // delete()
+
+    @Test
+    fun `delete() Returns HeatingProfileRepositoryError on a database error`() {
+        // Given
+        every { heatingProfilesRepo.deleteProfile(any()) } throws object : DataAccessException("db error") {}
+
+        // When
+        val result = sut.delete(UUID.randomUUID())
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingProfileRepositoryError
+    }
+
+    @Test
+    fun `delete() Returns HeatingProfileRepositoryError when a row other than an area requires the profile`() {
+        // Given
+        val profile = aHeatingProfile().also { sut.create(it).shouldBeRight() }
+        // The rollback of the test transaction drops the table.
+        jdbcTemplate.jdbcTemplate.execute(
+            """
+            CREATE TABLE smart_home.other_profile_reference (
+                profile_uuid UUID REFERENCES smart_home.heating_profile (uuid)
+            )
+            """.trimIndent()
+        )
+        jdbcTemplate.update(
+            "INSERT INTO smart_home.other_profile_reference (profile_uuid) VALUES (:profileId)",
+            mapOf("profileId" to profile.uuid)
+        )
+
+        // When
+        val result = sut.delete(profile.uuid)
+
+        // Then
+        withClue("only an area that follows the profile should make it in use") {
+            result.shouldBeLeft() shouldBe HeatingProfileRepositoryError
+        }
+    }
+
     // findAll()
 
     @Test

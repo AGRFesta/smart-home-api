@@ -1,7 +1,10 @@
 package org.agrfesta.sh.api.persistence.jdbc.repositories
 
+import org.agrfesta.sh.api.persistence.HeatingProfileInUseException
 import org.agrfesta.sh.api.persistence.jdbc.entities.HeatingProfileEntity
 import org.agrfesta.sh.api.persistence.jdbc.entities.HeatingProfileIntervalEntity
+import org.postgresql.util.PSQLException
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.jdbc.core.RowMapper
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate
 import org.springframework.stereotype.Repository
@@ -88,6 +91,25 @@ class HeatingProfilesJdbcRepository(private val jdbcTemplate: NamedParameterJdbc
             "defaultTemperature" to profile.defaultTemperature
         )
         return jdbcTemplate.update(sql, params) > 0
+    }
+
+    /**
+     * Deletes the profile [profileId]. The database deletes its intervals with it.
+     *
+     * @return whether a stored profile has that id.
+     * @throws HeatingProfileInUseException when an area follows the profile.
+     */
+    fun deleteProfile(profileId: UUID): Boolean = try {
+        jdbcTemplate.update(
+            "DELETE FROM smart_home.heating_profile WHERE uuid = :profileId",
+            mapOf("profileId" to profileId)
+        ) > 0
+    } catch (e: DataIntegrityViolationException) {
+        val cause = e.cause as? PSQLException
+        throw when (cause?.serverErrorMessage?.constraint) {
+            "fk_area_heating_profile_profile" -> HeatingProfileInUseException()
+            else -> e
+        }
     }
 
     fun deleteIntervalsOf(profileId: UUID) {

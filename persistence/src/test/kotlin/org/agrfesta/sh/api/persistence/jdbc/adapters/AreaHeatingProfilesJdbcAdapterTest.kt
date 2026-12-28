@@ -94,6 +94,21 @@ class AreaHeatingProfilesJdbcAdapterTest : AbstractJdbcAdapterTest() {
         result.shouldBeLeft() shouldBe HeatingProfileRepositoryError
     }
 
+    // findNamesOfAreasFollowing()
+
+    @Test
+    fun `findNamesOfAreasFollowing() Returns HeatingProfileRepositoryError on a database error`() {
+        // Given
+        every { areaHeatingProfilesRepo.findNamesOfAreasFollowing(any()) } throws
+            object : DataAccessException("db error") {}
+
+        // When
+        val result = sut.findNamesOfAreasFollowing(UUID.randomUUID())
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingProfileRepositoryError
+    }
+
     // remove()
 
     @Test

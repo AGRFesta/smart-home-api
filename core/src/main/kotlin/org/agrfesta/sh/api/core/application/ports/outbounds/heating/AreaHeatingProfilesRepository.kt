@@ -29,6 +29,13 @@ interface AreaHeatingProfilesRepository {
     fun findProfileOf(areaId: UUID): Either<HeatingProfileRepositoryError, HeatingProfile?>
 
     /**
+     * Retrieves the names of the areas that follow the profile [profileId], in no particular order.
+     *
+     * @return [Either.Left] with [HeatingProfileRepositoryError] if a persistence error occurs.
+     */
+    fun findNamesOfAreasFollowing(profileId: UUID): Either<HeatingProfileRepositoryError, Collection<String>>
+
+    /**
      * Makes the area [areaId] follow no profile. Succeeds when the area follows none already.
      *
      * @return [Either.Left] with [HeatingProfileRepositoryError] if a persistence error occurs.

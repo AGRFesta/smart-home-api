@@ -8,6 +8,12 @@ sealed interface HeatingProfileCreationFailure
 /** Groups all causes of a failure updating a heating profile. */
 sealed interface HeatingProfileUpdateFailure
 
+/** Groups all causes of a failure deleting a heating profile. */
+sealed interface HeatingProfileDeletionFailure
+
+/** Groups the outcomes of the storage when it does not delete a heating profile. */
+sealed interface StoredHeatingProfileDeletionFailure
+
 /** Groups all causes of a failure reading the heating profiles. */
 sealed interface HeatingProfileRetrievalFailure
 
@@ -26,10 +32,24 @@ data object HeatingProfileNameConflict : HeatingProfileCreationFailure, HeatingP
 /** No heating profile has the id [missingProfileId]. */
 data class HeatingProfileNotFound(val missingProfileId: UUID) :
     HeatingProfileAssignmentFailure,
-    HeatingProfileUpdateFailure
+    HeatingProfileUpdateFailure,
+    HeatingProfileDeletionFailure,
+    StoredHeatingProfileDeletionFailure
+
+/** At least one area follows the heating profile. */
+data object HeatingProfileInUse : StoredHeatingProfileDeletionFailure
+
+/**
+ * The heating profile is not deleted, because an area follows it. [areaNames] holds the names of the areas,
+ * sorted ignoring case. It is empty when the last area stopped following the profile during the request.
+ */
+data class HeatingProfileFollowedByAreas(val areaNames: List<String>) : HeatingProfileDeletionFailure
 
 /** The heating profiles could not be read from storage. */
 data object HeatingProfileRetrievalStorageFailure : HeatingProfileRetrievalFailure
+
+/** The heating profile could not be deleted, or the areas that follow it could not be read from storage. */
+data object HeatingProfileDeletionStorageFailure : HeatingProfileDeletionFailure
 
 /** The profile that an area follows could not be removed from storage. */
 data object HeatingProfileRemovalStorageFailure : HeatingProfileRemovalFailure
@@ -40,4 +60,5 @@ data object AreaHeatingProfileRetrievalStorageFailure : AreaHeatingProfileRetrie
 data object HeatingProfileRepositoryError :
     HeatingProfileCreationFailure,
     HeatingProfileUpdateFailure,
-    HeatingProfileAssignmentFailure
+    HeatingProfileAssignmentFailure,
+    StoredHeatingProfileDeletionFailure

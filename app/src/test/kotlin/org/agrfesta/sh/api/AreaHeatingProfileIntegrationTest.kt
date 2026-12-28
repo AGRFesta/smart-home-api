@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.comparables.shouldBeEqualComparingTo
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
 import io.restassured.path.json.JsonPath
@@ -98,6 +99,35 @@ class AreaHeatingProfileIntegrationTest(
                 .map { BigDecimal(it.toString()).toInt() } shouldContainExactly listOf(8, 8)
         }
     }
+
+    @Test fun `deleteHeatingProfile() deletes a profile only after the deletion of the area that follows it`() {
+        // Given
+        val livingRoom = anArea(name = "Soggiorno")
+        areasRepository.save(livingRoom).shouldBeRight()
+        val frostProtectionId = createProfile(name = "Antigelo", defaultTemperature = "7")
+        createProfile(name = "Weekend", defaultTemperature = "19")
+        assignProfile(livingRoom.uuid, frostProtectionId)
+
+        // When
+        val rejection = given().authenticated().`when`().delete("/heating/profiles/$frostProtectionId")
+            .then().statusCode(409).extract().body().jsonPath().getString("message")
+        val followedAfterRejection = getJson("/areas/${livingRoom.uuid}/heating-profile").getString("profileId")
+        val profilesAfterRejection = profileNames()
+        given().authenticated().`when`().delete("/areas/${livingRoom.uuid}").then().statusCode(204)
+        given().authenticated().`when`().delete("/heating/profiles/$frostProtectionId").then().statusCode(204)
+
+        // Then
+        withClue("the 409 should name the area that follows the profile") { rejection shouldContain "Soggiorno" }
+        withClue("the rejected deletion should leave the profile listed and followed") {
+            followedAfterRejection shouldBe frostProtectionId.toString()
+            profilesAfterRejection shouldContainExactly listOf("Antigelo", "Weekend")
+        }
+        withClue("only the other profile should be listed after the deletion") {
+            profileNames() shouldContainExactly listOf("Weekend")
+        }
+    }
+
+    private fun profileNames(): List<String> = getJson("/heating/profiles").getList("name")
 
     /** The dashboard shows a target only for an area with a heater. */
     private fun givenAreaWithHeater(): UUID {

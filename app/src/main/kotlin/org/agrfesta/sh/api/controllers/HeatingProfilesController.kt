@@ -2,6 +2,7 @@ package org.agrfesta.sh.api.controllers
 
 import jakarta.servlet.http.HttpServletRequest
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.CreateHeatingProfileUseCase
+import org.agrfesta.sh.api.core.application.ports.inbounds.heating.DeleteHeatingProfileUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.GetHeatingProfilesUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.UpdateHeatingProfileUseCase
 import org.agrfesta.sh.api.core.application.readmodels.heating.HeatingProfileView
@@ -9,6 +10,8 @@ import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.areas.scheduleTemperatureOutOfRangeMessage
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileCreationFailure
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileDeletionStorageFailure
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileFollowedByAreas
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNameConflict
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileRepositoryError
@@ -21,10 +24,12 @@ import org.springframework.http.HttpStatus.CONFLICT
 import org.springframework.http.HttpStatus.CREATED
 import org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR
 import org.springframework.http.HttpStatus.NOT_FOUND
+import org.springframework.http.HttpStatus.NO_CONTENT
 import org.springframework.http.HttpStatus.OK
 import org.springframework.http.HttpStatus.UNPROCESSABLE_CONTENT
 import org.springframework.http.ResponseEntity
 import org.springframework.http.ResponseEntity.status
+import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
@@ -40,6 +45,7 @@ import java.util.UUID
 class HeatingProfilesController(
     private val createHeatingProfileUseCase: CreateHeatingProfileUseCase,
     private val updateHeatingProfileUseCase: UpdateHeatingProfileUseCase,
+    private val deleteHeatingProfileUseCase: DeleteHeatingProfileUseCase,
     private val getHeatingProfilesUseCase: GetHeatingProfilesUseCase
 ) {
 
@@ -72,14 +78,28 @@ class HeatingProfilesController(
         ).fold(
             { failure ->
                 when (failure) {
-                    is HeatingProfileNotFound -> status(NOT_FOUND)
-                        .body(MessageResponse("Heating profile with id '$profileId' is missing!"))
+                    is HeatingProfileNotFound -> profileNotFound(profileId)
                     is HeatingProfileCreationFailure -> failure.toResponse(name, httpRequest)
                 }
             },
             { profile -> status(OK).body(profile.toResponse()) }
         )
     }
+
+    @DeleteMapping("/{profileId}")
+    fun deleteHeatingProfile(@PathVariable profileId: UUID): ResponseEntity<Any> =
+        deleteHeatingProfileUseCase.execute(profileId).fold(
+            { failure ->
+                when (failure) {
+                    is HeatingProfileNotFound -> profileNotFound(profileId)
+                    is HeatingProfileFollowedByAreas -> status(CONFLICT)
+                        .body(MessageResponse(profileInUseMessage(profileId, failure.areaNames)))
+                    HeatingProfileDeletionStorageFailure -> status(INTERNAL_SERVER_ERROR)
+                        .body(MessageResponse("Internal server error while deleting the heating profile."))
+                }
+            },
+            { status(NO_CONTENT).build() }
+        )
 
     @GetMapping
     fun getHeatingProfiles(): ResponseEntity<Any> =
@@ -105,6 +125,16 @@ class HeatingProfilesController(
         }
         return action(name, intervals)
     }
+
+    private fun profileNotFound(profileId: UUID): ResponseEntity<Any> =
+        status(NOT_FOUND).body(MessageResponse("Heating profile with id '$profileId' is missing!"))
+
+    private fun profileInUseMessage(profileId: UUID, areaNames: List<String>): String =
+        if (areaNames.isEmpty()) {
+            "Heating profile with id '$profileId' was in use during the request, try again"
+        } else {
+            "Heating profile with id '$profileId' is in use by the areas: ${areaNames.joinToString()}"
+        }
 
     private fun HeatingProfileCreationFailure.toResponse(
         name: HeatingProfileName,
