@@ -2,7 +2,7 @@
 
 [versions]
 kotlin = "2.4.21"
-springboot = "4.2.0"
+springboot = "4.2.1"
 springboot-dependency-management = "1.1.7"
 ktor = "2.3.13"
 kotest = "5.9.0"

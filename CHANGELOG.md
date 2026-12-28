@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 - Reject with `400` a `PUT /areas/{areaId}/heating-schedule` whose default temperature, or the temperature of any interval, is outside 5 to 30 °C. (#60)
+- Bump Spring Boot 4.2.0 → 4.2.1 (Tomcat `RewriteValve` CVE). (#dependabot)
 
 ### Fixed
 - Fix a client of `GET /home/stream` that stops reading, or a stream update that throws, delaying or interrupting the operation that changed the home state, such as the OFF commands of `PUT /heating/enabled`; the stream now sends its updates and keep-alives on its own thread. (#175)
