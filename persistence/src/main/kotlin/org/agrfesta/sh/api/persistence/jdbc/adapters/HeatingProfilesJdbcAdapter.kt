@@ -8,7 +8,9 @@ import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileCreationFailure
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNameConflict
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileRepositoryError
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileUpdateFailure
 import org.agrfesta.sh.api.core.domain.heating.HeatingProfile
 import org.agrfesta.sh.api.core.domain.heating.HeatingProfileName
 import org.agrfesta.sh.api.persistence.jdbc.entities.HeatingProfileEntity
@@ -16,7 +18,9 @@ import org.agrfesta.sh.api.persistence.jdbc.entities.HeatingProfileIntervalEntit
 import org.agrfesta.sh.api.persistence.jdbc.repositories.HeatingProfilesJdbcRepository
 import org.agrfesta.sh.api.utils.LoggerDelegate
 import org.springframework.dao.DataAccessException
+import org.springframework.dao.DuplicateKeyException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Propagation
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.interceptor.TransactionAspectSupport
 import java.util.UUID
@@ -29,14 +33,7 @@ class HeatingProfilesJdbcAdapter(
 
     @Transactional
     override fun create(profile: HeatingProfile): Either<HeatingProfileCreationFailure, Unit> = try {
-        val inserted = profilesRepository.saveProfile(
-            HeatingProfileEntity(
-                uuid = profile.uuid,
-                name = profile.name.value,
-                defaultTemperature = profile.defaultTemperature.value
-            )
-        )
-        if (inserted) {
+        if (profilesRepository.saveProfile(profile.toEntity())) {
             saveIntervalsOf(profile)
             Unit.right()
         } else {
@@ -45,6 +42,25 @@ class HeatingProfilesJdbcAdapter(
     } catch (e: DataAccessException) {
         logger.error("Failed to create heating profile '${profile.name.value}'", e)
         // A returned Left is a normal return: without this the proxy commits the profile and some of its intervals.
+        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
+        HeatingProfileRepositoryError.left()
+    }
+
+    // NESTED: a name conflict aborts the transaction, and the savepoint keeps the one of a caller usable.
+    @Transactional(propagation = Propagation.NESTED)
+    override fun update(profile: HeatingProfile): Either<HeatingProfileUpdateFailure, Unit> = try {
+        if (profilesRepository.updateProfile(profile.toEntity())) {
+            profilesRepository.deleteIntervalsOf(profile.uuid)
+            saveIntervalsOf(profile)
+            Unit.right()
+        } else {
+            HeatingProfileNotFound(profile.uuid).left()
+        }
+    } catch (_: DuplicateKeyException) {
+        TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
+        HeatingProfileNameConflict.left()
+    } catch (e: DataAccessException) {
+        logger.error("Failed to update heating profile '${profile.uuid}'", e)
         TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
         HeatingProfileRepositoryError.left()
     }
@@ -74,6 +90,12 @@ class HeatingProfilesJdbcAdapter(
         )
     }
 }
+
+private fun HeatingProfile.toEntity() = HeatingProfileEntity(
+    uuid = uuid,
+    name = name.value,
+    defaultTemperature = defaultTemperature.value
+)
 
 /** Throws an [IllegalArgumentException] when the stored values violate a rule of the domain. */
 internal fun HeatingProfileEntity.toDomain(intervals: List<HeatingProfileIntervalEntity>) = HeatingProfile(

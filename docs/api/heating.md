@@ -7,6 +7,7 @@ The heating evaluation reads the temperatures and the targets, then commands the
 
 - `PUT /heating/enabled`, when it enables heating
 - `PUT /heating/strategy`
+- `PUT /heating/profiles/{profileId}`
 - `PUT` and `DELETE /areas/{areaId}/heating-schedule`
 - `PUT` and `DELETE /areas/{areaId}/heating-profile`
 - `PUT` and `DELETE /areas/{areaId}/sensors/{deviceId}`
@@ -245,6 +246,98 @@ Returned when two intervals are active at the same moment of the week. No profil
 ### Response `500 Internal Server Error`
 
 Returned when the profile cannot be saved.
+
+```json
+{ "message": "Internal server error while saving the heating profile." }
+```
+
+## PUT /heating/profiles/{profileId}
+
+Replaces the name and the schedule of a heating profile. The change applies to every area that follows
+the profile. The response does not say which areas follow it.
+
+A successful call requests an [evaluation after the change](#evaluation-after-a-change) and sends an
+update to the clients of [`GET /home/stream`](home.md#get-homestream).
+
+### Authentication
+
+Bearer token required. Returns `401 Unauthorized` if the token is missing or invalid.
+
+### Path Parameters
+
+| Parameter   | Type   | Description                                                                              |
+|-------------|--------|------------------------------------------------------------------------------------------|
+| `profileId` | `UUID` | The id of a profile that [`GET /heating/profiles`](#get-heatingprofiles) lists |
+
+### Request
+
+`Content-Type: application/json`
+
+The body of [`POST /heating/profiles`](#post-heatingprofiles), with every field: the request replaces the
+whole profile. The name can be the one the profile already has, also with a different case.
+
+```json
+{
+  "name": "Antigelo",
+  "defaultTemperature": 8.0,
+  "intervals": []
+}
+```
+
+### Response `200 OK`
+
+The updated profile, in the form that [`POST /heating/profiles`](#post-heatingprofiles) returns. The id
+does not change.
+
+```json
+{
+  "id": "8b0de0c5-52b5-4f0e-8d3c-0d9a4a3f7f11",
+  "name": "Antigelo",
+  "defaultTemperature": 8.0,
+  "intervals": []
+}
+```
+
+### Response `400 Bad Request`
+
+Returned in the cases of [`POST /heating/profiles`](#post-heatingprofiles), and when `profileId` is not a
+UUID. The profile does not change.
+
+### Response `404 Not Found`
+
+Returned when no profile has this id. A request that also breaks a rule of the body returns `400` or
+`422` instead.
+
+```json
+{ "message": "Heating profile with id '8b0de0c5-52b5-4f0e-8d3c-0d9a4a3f7f11' is missing!" }
+```
+
+### Response `409 Conflict`
+
+Returned when another profile has the same name, ignoring case and surrounding spaces. The profile does
+not change.
+
+```json
+{ "message": "A heating profile 'Antigelo' already exists!" }
+```
+
+### Response `422 Unprocessable Entity`
+
+Returned when two intervals are active at the same moment of the week. The profile does not change.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Overlapping Intervals",
+  "status": 422,
+  "detail": "The provided heating intervals overlap.",
+  "instance": "/heating/profiles/8b0de0c5-52b5-4f0e-8d3c-0d9a4a3f7f11"
+}
+```
+
+### Response `500 Internal Server Error`
+
+Returned when the profile cannot be saved. The profile does not change.
 
 ```json
 { "message": "Internal server error while saving the heating profile." }

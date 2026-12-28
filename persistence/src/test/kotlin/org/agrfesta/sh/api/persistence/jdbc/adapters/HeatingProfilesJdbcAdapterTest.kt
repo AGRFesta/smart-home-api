@@ -4,6 +4,7 @@ import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingProfilesRepository
@@ -57,6 +58,40 @@ class HeatingProfilesJdbcAdapterTest : AbstractJdbcAdapterTest() {
         result.shouldBeLeft() shouldBe HeatingProfileRepositoryError
         withClue("a failed creation should leave no profile stored") {
             sut.findAll().shouldBeRight().shouldBeEmpty()
+        }
+    }
+
+    // update()
+
+    @Test
+    fun `update() Returns HeatingProfileRepositoryError on a database error`() {
+        // Given
+        every { heatingProfilesRepo.updateProfile(any()) } throws object : DataAccessException("db error") {}
+
+        // When
+        val result = sut.update(aHeatingProfile())
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingProfileRepositoryError
+    }
+
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    fun `update() Leaves the profile as it was when saving an interval fails`() {
+        // Given
+        val work = aHeatingProfile(name = "Lavoro", intervals = setOf(aTemperatureInterval()))
+        sut.create(work).shouldBeRight()
+        every { heatingProfilesRepo.saveInterval(any()) } throws object : DataAccessException("db error") {}
+
+        // When
+        val result = sut.update(
+            aHeatingProfile(uuid = work.uuid, name = "Ufficio", intervals = setOf(aTemperatureInterval()))
+        )
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingProfileRepositoryError
+        withClue("a failed update should leave the stored profile as it was, intervals included") {
+            sut.findAll().shouldBeRight() shouldContainExactly listOf(work)
         }
     }
 

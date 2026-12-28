@@ -5,6 +5,9 @@ import java.util.UUID
 /** Groups all causes of a failure creating a heating profile. */
 sealed interface HeatingProfileCreationFailure
 
+/** Groups all causes of a failure updating a heating profile. */
+sealed interface HeatingProfileUpdateFailure
+
 /** Groups all causes of a failure reading the heating profiles. */
 sealed interface HeatingProfileRetrievalFailure
 
@@ -18,10 +21,12 @@ sealed interface HeatingProfileRemovalFailure
 sealed interface AreaHeatingProfileRetrievalFailure
 
 /** Another heating profile has the same name, ignoring case. */
-data object HeatingProfileNameConflict : HeatingProfileCreationFailure
+data object HeatingProfileNameConflict : HeatingProfileCreationFailure, HeatingProfileUpdateFailure
 
 /** No heating profile has the id [missingProfileId]. */
-data class HeatingProfileNotFound(val missingProfileId: UUID) : HeatingProfileAssignmentFailure
+data class HeatingProfileNotFound(val missingProfileId: UUID) :
+    HeatingProfileAssignmentFailure,
+    HeatingProfileUpdateFailure
 
 /** The heating profiles could not be read from storage. */
 data object HeatingProfileRetrievalStorageFailure : HeatingProfileRetrievalFailure
@@ -32,4 +37,7 @@ data object HeatingProfileRemovalStorageFailure : HeatingProfileRemovalFailure
 /** The profile that an area follows could not be read from storage. */
 data object AreaHeatingProfileRetrievalStorageFailure : AreaHeatingProfileRetrievalFailure
 
-data object HeatingProfileRepositoryError : HeatingProfileCreationFailure, HeatingProfileAssignmentFailure
+data object HeatingProfileRepositoryError :
+    HeatingProfileCreationFailure,
+    HeatingProfileUpdateFailure,
+    HeatingProfileAssignmentFailure

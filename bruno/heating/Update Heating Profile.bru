@@ -1,0 +1,30 @@
+meta {
+  name: Update Heating Profile
+  type: http
+  seq: 5
+}
+
+put {
+  url: {{BASE_URL}}/heating/profiles/:profileId
+  body: json
+  auth: inherit
+}
+
+params:path {
+  profileId: 00000000-0000-0000-0000-000000000000
+}
+
+body:json {
+  {
+    "name": "Weekend",
+    "defaultTemperature": 19.0,
+    "intervals": [
+      {
+        "temperature": 21.0,
+        "startTime": "08:00",
+        "endTime": "23:00",
+        "days": ["SATURDAY"]
+      }
+    ]
+  }
+}

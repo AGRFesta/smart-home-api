@@ -71,6 +71,32 @@ class HeatingProfilesJdbcRepository(private val jdbcTemplate: NamedParameterJdbc
         return jdbcTemplate.update(sql, params) > 0
     }
 
+    /**
+     * Replaces the name and the default temperature of the stored profile that has the id of [profile].
+     *
+     * @return whether a stored profile has that id.
+     */
+    fun updateProfile(profile: HeatingProfileEntity): Boolean {
+        val sql = """
+            UPDATE smart_home.heating_profile
+            SET name = :name, default_temperature = :defaultTemperature
+            WHERE uuid = :uuid
+        """.trimIndent()
+        val params = mapOf(
+            "uuid" to profile.uuid,
+            "name" to profile.name,
+            "defaultTemperature" to profile.defaultTemperature
+        )
+        return jdbcTemplate.update(sql, params) > 0
+    }
+
+    fun deleteIntervalsOf(profileId: UUID) {
+        jdbcTemplate.update(
+            "DELETE FROM smart_home.heating_profile_interval WHERE profile_uuid = :profileId",
+            mapOf("profileId" to profileId)
+        )
+    }
+
     fun saveInterval(interval: HeatingProfileIntervalEntity) {
         val sql = """
             INSERT INTO smart_home.heating_profile_interval
