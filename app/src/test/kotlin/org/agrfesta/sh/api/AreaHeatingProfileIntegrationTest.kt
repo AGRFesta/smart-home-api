@@ -2,6 +2,7 @@ package org.agrfesta.sh.api
 
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.comparables.shouldBeEqualComparingTo
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -73,6 +74,28 @@ class AreaHeatingProfileIntegrationTest(
         withClue("the dashboard should show no target") {
             home.getString("$TARGET.type") shouldBe "success"
             home.getString("$TARGET.value").shouldBeNull()
+        }
+    }
+
+    @Test fun `updateHeatingProfile() changes the target of every area that follows the profile`() {
+        // Given
+        val frostProtectionId = createProfile(name = "Antigelo", defaultTemperature = "7")
+        repeat(2) { assignProfile(givenAreaWithHeater(), frostProtectionId) }
+
+        // When
+        given()
+            .contentType(ContentType.JSON)
+            .authenticated()
+            .body("""{"name": "Antigelo", "defaultTemperature": 8, "intervals": []}""")
+            .`when`()
+            .put("/heating/profiles/$frostProtectionId")
+            .then()
+            .statusCode(200)
+
+        // Then
+        withClue("the dashboard should show the new target for both areas") {
+            getJson("/home").getList<Any>("areas.measurements.heating.targetTemperature.value")
+                .map { BigDecimal(it.toString()).toInt() } shouldContainExactly listOf(8, 8)
         }
     }
 

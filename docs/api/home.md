@@ -94,7 +94,7 @@ body is a `HomeDashboardResponse` (identical schema to `GET /home`).
    for the first change.
 2. **Update events** — one full payload is pushed after every completed device-polling cycle and immediately
    after any heating configuration change (target temperature, heating schedule, heating profile of an area,
-   shared strategy, heating enabled flag).
+   content of a heating profile, shared strategy, heating enabled flag).
 3. **Keep-alive** — a comment-only line (`: ping`) is emitted periodically so idle connections are not closed by
    proxies or load balancers. Clients ignore comment lines automatically.
 

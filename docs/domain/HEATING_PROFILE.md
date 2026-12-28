@@ -42,6 +42,14 @@ letter comes after the names that start with `Z`.
 Assigning a profile replaces the one the area follows, so its target is never ambiguous. The previous
 profile is not remembered. Several areas can follow the same profile.
 
+### An update replaces the whole profile, for every area that follows it
+
+The areas follow the profile itself, not a copy of its schedule, so one update changes the target of all of
+them at once. An update that is rejected leaves the profile as it was. Every successful update requests a
+heating evaluation, even when no area follows the profile. In that case no target changes, and the
+evaluation is only an early run of the scheduled one. A check of the areas would be one more read that can
+fail.
+
 ### The profile prevails over the area's own schedule
 
 An area that follows a profile uses only the schedule of the profile, default temperature included. Its
@@ -69,7 +77,16 @@ name. The alternative, a lookup before the insert, was rejected because both req
 The insert uses `ON CONFLICT DO NOTHING` and reads the number of inserted rows. A unique violation
 would abort the transaction, and the commit after a returned `HeatingProfileNameConflict` could fail.
 
-The profile and its intervals are stored in one transaction: a failure leaves no partial profile.
+The update has no `ON CONFLICT` clause to use, so a name conflict is a unique violation that aborts the
+transaction. The update runs in a nested transaction: the rollback returns to its savepoint, and the
+transaction of a caller stays usable.
+
+The profile and its intervals are stored in one transaction, on creation and on update: a failure leaves
+no partial profile, and an update that fails leaves the previous one.
+
+A read takes the profile and its intervals with two queries. A read during an update can combine the
+default temperature of one version with the intervals of the other. The evaluation that the update requests
+starts after the save, so it reads the new version.
 
 The database has no constraint on the temperatures or on equal start and end times. One stored profile
 that violates a rule of the domain makes the whole list return a repository error. The alternative, to
