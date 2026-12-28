@@ -7,12 +7,15 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingProfi
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileCreationFailure
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileInUse
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNameConflict
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileUpdateFailure
+import org.agrfesta.sh.api.core.domain.failures.StoredHeatingProfileDeletionFailure
 import org.agrfesta.sh.api.core.domain.heating.HeatingProfile
 import org.agrfesta.sh.api.core.domain.heating.HeatingProfileName
+import org.agrfesta.sh.api.persistence.HeatingProfileInUseException
 import org.agrfesta.sh.api.persistence.jdbc.entities.HeatingProfileEntity
 import org.agrfesta.sh.api.persistence.jdbc.entities.HeatingProfileIntervalEntity
 import org.agrfesta.sh.api.persistence.jdbc.repositories.HeatingProfilesJdbcRepository
@@ -62,6 +65,15 @@ class HeatingProfilesJdbcAdapter(
     } catch (e: DataAccessException) {
         logger.error("Failed to update heating profile '${profile.uuid}'", e)
         TransactionAspectSupport.currentTransactionStatus().setRollbackOnly()
+        HeatingProfileRepositoryError.left()
+    }
+
+    override fun delete(profileId: UUID): Either<StoredHeatingProfileDeletionFailure, Unit> = try {
+        if (profilesRepository.deleteProfile(profileId)) Unit.right() else HeatingProfileNotFound(profileId).left()
+    } catch (_: HeatingProfileInUseException) {
+        HeatingProfileInUse.left()
+    } catch (e: DataAccessException) {
+        logger.error("Failed to delete heating profile '$profileId'", e)
         HeatingProfileRepositoryError.left()
     }
 

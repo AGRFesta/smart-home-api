@@ -7,12 +7,15 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.CreateHeatingProfileUseCase
+import org.agrfesta.sh.api.core.application.ports.inbounds.heating.DeleteHeatingProfileUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.GetHeatingProfilesUseCase
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.UpdateHeatingProfileUseCase
 import org.agrfesta.sh.api.core.application.readmodels.heating.HeatingProfileView
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileCreationFailure
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileDeletionStorageFailure
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileFollowedByAreas
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNameConflict
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileRepositoryError
@@ -34,6 +37,7 @@ import org.springframework.test.context.TestConstructor
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultMatcher
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
@@ -54,6 +58,7 @@ class HeatingProfilesControllerMvcSliceTest(
     private val objectMapper: ObjectMapper,
     @MockkBean private val createHeatingProfileUseCase: CreateHeatingProfileUseCase,
     @MockkBean private val updateHeatingProfileUseCase: UpdateHeatingProfileUseCase,
+    @MockkBean private val deleteHeatingProfileUseCase: DeleteHeatingProfileUseCase,
     @MockkBean private val getHeatingProfilesUseCase: GetHeatingProfilesUseCase
 ) {
     private val authTestSupport = AuthTestSupport(mockMvc, objectMapper)
@@ -421,6 +426,74 @@ class HeatingProfilesControllerMvcSliceTest(
         }
     }
 
+    // /// deleteHeatingProfile /////////////////////////////////////////////////////////////////////////////////////////
+
+    @TestFactory fun `deleteHeatingProfile() auth tests`() = authTestSupport.dynamicTestsBy {
+        delete("/heating/profiles/$profileId")
+    }
+
+    @Test fun `deleteHeatingProfile() returns 204 without a body`() {
+        // Given
+        every { deleteHeatingProfileUseCase.execute(profileId) } returns Unit.right()
+
+        // When
+        val response = mockMvc.perform(delete("/heating/profiles/$profileId").authenticated())
+
+        // Then
+        response.andExpect(status().isNoContent).andReturn().response.contentAsString shouldBe ""
+    }
+
+    @Test fun `deleteHeatingProfile() returns 404 when the profile does not exist`() {
+        // Given
+        every { deleteHeatingProfileUseCase.execute(profileId) } returns HeatingProfileNotFound(profileId).left()
+
+        // When
+        val response = deleteExpecting(status().isNotFound)
+
+        // Then
+        withClue("the message should contain the id of the missing profile") {
+            response.message shouldBe "Heating profile with id '$profileId' is missing!"
+        }
+    }
+
+    @TestFactory fun `deleteHeatingProfile() returns 409 when an area follows the profile`() = listOf(
+        Triple(
+            "every area is named",
+            listOf("Camera", "Soggiorno"),
+            "Heating profile with id '$profileId' is in use by the areas: Camera, Soggiorno"
+        ),
+        Triple(
+            "no area is named when the last one stopped following the profile during the request",
+            emptyList(),
+            "Heating profile with id '$profileId' was in use during the request, try again"
+        ),
+    ).map { (case, areaNames, message) ->
+        dynamicTest(case) {
+            // Given
+            every { deleteHeatingProfileUseCase.execute(profileId) } returns
+                HeatingProfileFollowedByAreas(areaNames).left()
+
+            // When
+            val response = deleteExpecting(status().isConflict)
+
+            // Then
+            withClue("the message should say why the profile is not deleted") { response.message shouldBe message }
+        }
+    }
+
+    @Test fun `deleteHeatingProfile() returns 500 when persistence fails`() {
+        // Given
+        every { deleteHeatingProfileUseCase.execute(profileId) } returns HeatingProfileDeletionStorageFailure.left()
+
+        // When
+        val response = deleteExpecting(status().isInternalServerError)
+
+        // Then
+        withClue("the message should say that the deletion failed") {
+            response.message shouldBe "Internal server error while deleting the heating profile."
+        }
+    }
+
     // /// getHeatingProfiles ///////////////////////////////////////////////////////////////////////////////////////////
 
     @TestFactory fun `getHeatingProfiles() auth tests`() = authTestSupport.dynamicTestsBy {
@@ -490,6 +563,13 @@ class HeatingProfilesControllerMvcSliceTest(
 
     private fun updateExpecting(expectedStatus: ResultMatcher, body: String): MessageResponse =
         sendExpecting(expectedStatus, put("/heating/profiles/$profileId"), body)
+
+    private fun deleteExpecting(expectedStatus: ResultMatcher): MessageResponse {
+        val responseBody = mockMvc.perform(delete("/heating/profiles/$profileId").authenticated())
+            .andExpect(expectedStatus)
+            .andReturn().response.contentAsString
+        return objectMapper.readValue(responseBody, MessageResponse::class.java)
+    }
 
     private fun sendExpecting(
         expectedStatus: ResultMatcher,

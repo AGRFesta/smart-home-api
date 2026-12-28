@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add `POST /heating/profiles` and `GET /heating/profiles` to create and list heating profiles: schedules with a unique name. (#330)
 - Add `GET`, `PUT` and `DELETE /areas/{areaId}/heating-profile` to make an area follow a heating profile, whose schedule then replaces the area's own in the heating evaluation, in `GET /home` and in `GET /areas/{areaId}/heating-schedule`. (#331)
 - Add `PUT /heating/profiles/{profileId}` to replace the name and the schedule of a heating profile, with immediate effect on every area that follows it. (#333)
+- Add `DELETE /heating/profiles/{profileId}` to delete a heating profile; a profile that an area follows is rejected with `409`, and the message contains the names of those areas. (#334)
 
 ### Changed
 - Reject with `400` a `PUT /areas/{areaId}/heating-schedule` whose default temperature, or the temperature of any interval, is outside 5 to 30 °C. (#60)

@@ -49,6 +49,15 @@ class AreaHeatingProfilesJdbcAdapter(
         HeatingProfileRepositoryError.left()
     }
 
+    override fun findNamesOfAreasFollowing(
+        profileId: UUID
+    ): Either<HeatingProfileRepositoryError, Collection<String>> = try {
+        areaProfilesRepository.findNamesOfAreasFollowing(profileId).right()
+    } catch (e: DataAccessException) {
+        logger.error("Failed to read the areas that follow heating profile '$profileId'", e)
+        HeatingProfileRepositoryError.left()
+    }
+
     override fun remove(areaId: UUID): Either<HeatingProfileRepositoryError, Unit> = try {
         areaProfilesRepository.delete(areaId).right()
     } catch (e: DataAccessException) {

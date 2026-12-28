@@ -3,11 +3,14 @@ package org.agrfesta.sh.api.utils
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.AreaHeatingProfilesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingProfilesRepository
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileInUse
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNotFound
 import org.agrfesta.sh.api.core.domain.heating.HeatingProfile
 import org.agrfesta.sh.api.domain.aHeatingProfile
@@ -143,6 +146,27 @@ abstract class AreaHeatingProfilesRepositoryContract {
         }
     }
 
+    // findNamesOfAreasFollowing()
+
+    @Test
+    fun `findNamesOfAreasFollowing() Returns the name of every area that follows that profile, and no other`() {
+        // Given
+        val frostProtection = storedProfile()
+        val work = storedProfile()
+        sut.assign(storedArea(name = "Soggiorno"), frostProtection.uuid).shouldBeRight()
+        sut.assign(storedArea(name = "Camera"), frostProtection.uuid).shouldBeRight()
+        sut.assign(storedArea(name = "Studio"), work.uuid).shouldBeRight()
+        storedArea(name = "Bagno")
+
+        // When
+        val result = sut.findNamesOfAreasFollowing(frostProtection.uuid)
+
+        // Then
+        withClue("only the two areas that follow the profile should be named") {
+            result.shouldBeRight() shouldContainExactlyInAnyOrder listOf("Soggiorno", "Camera")
+        }
+    }
+
     // remove()
 
     @Test
@@ -175,8 +199,44 @@ abstract class AreaHeatingProfilesRepositoryContract {
         }
     }
 
-    private fun storedArea(): UUID =
-        anArea(name = aRandomUniqueString()).also { areas.save(it).shouldBeRight() }.uuid
+    // Deletion of a followed profile
+
+    @Test
+    fun `Deleting a profile that an area follows returns HeatingProfileInUse and changes nothing`() {
+        // Given
+        val areaId = storedArea()
+        val frostProtection = storedProfile()
+        sut.assign(areaId, frostProtection.uuid).shouldBeRight()
+
+        // When
+        val result = profiles.delete(frostProtection.uuid)
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingProfileInUse
+        withClue("the area should still follow the profile, which should still be stored") {
+            sut.findProfileOf(areaId).shouldBeRight() shouldBe frostProtection
+        }
+    }
+
+    @Test
+    fun `Deleting a profile succeeds after the deletion of the only area that followed it`() {
+        // Given
+        val areaId = storedArea()
+        val frostProtection = storedProfile()
+        sut.assign(areaId, frostProtection.uuid).shouldBeRight()
+        areas.deleteAreaById(areaId).shouldBeRight()
+
+        // When
+        profiles.delete(frostProtection.uuid).shouldBeRight()
+
+        // Then
+        withClue("the profile should no longer be stored") {
+            profiles.findAll().shouldBeRight().shouldBeEmpty()
+        }
+    }
+
+    private fun storedArea(name: String = aRandomUniqueString()): UUID =
+        anArea(name = name).also { areas.save(it).shouldBeRight() }.uuid
 
     private fun storedProfile(profile: HeatingProfile = aHeatingProfile()): HeatingProfile =
         profile.also { profiles.create(it).shouldBeRight() }

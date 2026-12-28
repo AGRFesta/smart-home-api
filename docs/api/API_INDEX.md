@@ -27,6 +27,7 @@ to the fields the endpoint declares; an unknown field never causes a `400`.
 | `PUT`    | `/heating/strategy` | [heating](heating.md#put-heatingstrategy) | Set the shared heating strategy (the `heating.strategy` property) |
 | `POST`   | `/heating/profiles` | [heating](heating.md#post-heatingprofiles) | Create a heating profile: a schedule with a name, which areas can follow |
 | `PUT`    | `/heating/profiles/{profileId}` | [heating](heating.md#put-heatingprofilesprofileid) | Replace the name and the schedule of a heating profile, for every area that follows it |
+| `DELETE` | `/heating/profiles/{profileId}` | [heating](heating.md#delete-heatingprofilesprofileid) | Delete a heating profile that no area follows |
 | `GET`    | `/heating/profiles` | [heating](heating.md#get-heatingprofiles) | List the heating profiles, sorted by name |
 | `POST`   | `/areas` | [areas](areas.md#post-areas) | Create a new area |
 | `GET`    | `/areas` | [areas](areas.md#get-areas) | List all areas |

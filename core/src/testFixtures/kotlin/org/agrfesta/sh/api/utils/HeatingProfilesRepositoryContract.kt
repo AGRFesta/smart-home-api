@@ -16,6 +16,7 @@ import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.SATURDAY
 import java.time.DayOfWeek.SUNDAY
+import java.util.UUID
 
 /**
  * Domain outcomes of [HeatingProfilesRepository], run on every implementation of the port.
@@ -167,6 +168,42 @@ abstract class HeatingProfilesRepositoryContract {
         }
         withClue("an update that changes only the case of the name should store the name as written") {
             afterOtherCase shouldContainExactlyInAnyOrder listOf(otherCase)
+        }
+    }
+
+    // delete()
+
+    @Test
+    fun `delete() Deletes that profile only`() {
+        // Given
+        val frostProtection = aHeatingProfile(name = "Antigelo", intervals = setOf(aTemperatureInterval()))
+        val weekend = aHeatingProfile(name = "Weekend", intervals = setOf(aTemperatureInterval()))
+        sut.create(frostProtection).shouldBeRight()
+        sut.create(weekend).shouldBeRight()
+
+        // When
+        sut.delete(weekend.uuid).shouldBeRight()
+
+        // Then
+        withClue("only the other profile should be stored, with its intervals") {
+            sut.findAll().shouldBeRight() shouldContainExactlyInAnyOrder listOf(frostProtection)
+        }
+    }
+
+    @Test
+    fun `delete() Returns HeatingProfileNotFound when the profile is missing, and deletes nothing`() {
+        // Given
+        val stored = aHeatingProfile()
+        sut.create(stored).shouldBeRight()
+        val missingProfileId = UUID.randomUUID()
+
+        // When
+        val result = sut.delete(missingProfileId)
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingProfileNotFound(missingProfileId)
+        withClue("the stored profile should be left in place") {
+            sut.findAll().shouldBeRight() shouldContainExactlyInAnyOrder listOf(stored)
         }
     }
 }

@@ -2,11 +2,14 @@ package org.agrfesta.sh.api.core.application.ports.outbounds.heating
 
 import arrow.core.Either
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileCreationFailure
+import org.agrfesta.sh.api.core.domain.failures.HeatingProfileInUse
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNameConflict
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.HeatingProfileUpdateFailure
+import org.agrfesta.sh.api.core.domain.failures.StoredHeatingProfileDeletionFailure
 import org.agrfesta.sh.api.core.domain.heating.HeatingProfile
+import java.util.UUID
 
 interface HeatingProfilesRepository {
 
@@ -27,6 +30,15 @@ interface HeatingProfilesRepository {
      * [HeatingProfileRepositoryError] if a persistence error occurs.
      */
     fun update(profile: HeatingProfile): Either<HeatingProfileUpdateFailure, Unit>
+
+    /**
+     * Deletes the stored profile [profileId] with its intervals.
+     *
+     * @return [Either.Left] with [HeatingProfileNotFound] if no stored profile has that id, with
+     * [HeatingProfileInUse] if at least one area follows the profile, or with [HeatingProfileRepositoryError]
+     * if a persistence error occurs.
+     */
+    fun delete(profileId: UUID): Either<StoredHeatingProfileDeletionFailure, Unit>
 
     /**
      * Retrieves every stored profile, in no particular order.

@@ -1,0 +1,15 @@
+meta {
+  name: Delete Heating Profile
+  type: http
+  seq: 6
+}
+
+delete {
+  url: {{BASE_URL}}/heating/profiles/:profileId
+  body: none
+  auth: inherit
+}
+
+params:path {
+  profileId: 00000000-0000-0000-0000-000000000000
+}

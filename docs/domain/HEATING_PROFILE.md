@@ -50,6 +50,15 @@ heating evaluation, even when no area follows the profile. In that case no targe
 evaluation is only an early run of the scheduled one. A check of the areas would be one more read that can
 fail.
 
+### A profile that an area follows cannot be deleted
+
+The rejection names the areas that follow the profile, so the person knows which ones to change first. The
+alternative, to delete the profile and leave its areas without one, was rejected: it would turn off the
+heating of those areas as a side effect. Deleting the last area that follows a profile frees it.
+
+A deletion requests no heating evaluation and sends no update to the dashboard, because no area uses the
+deleted profile.
+
 ### The profile prevails over the area's own schedule
 
 An area that follows a profile uses only the schedule of the profile, default temperature included. Its
@@ -88,13 +97,23 @@ A read takes the profile and its intervals with two queries. A read during an up
 default temperature of one version with the intervals of the other. The evaluation that the update requests
 starts after the save, so it reads the new version.
 
+A read during a deletion can return the deleted profile without its intervals, in the list or as the profile
+of an area. The read of the profile of an area first takes the id of the profile. When the area then stops
+following that profile, and the profile is deleted before it is read, the area appears to follow no profile,
+and the evaluation uses its own schedule. The evaluation that the change of the area requests starts after
+the change, so it reads the current profile.
+
 The database has no constraint on the temperatures or on equal start and end times. One stored profile
 that violates a rule of the domain makes the whole list return a repository error. The alternative, to
 leave that profile out of the list, was rejected because it would hide the problem.
 
 `area_heating_profile` holds one row for each area that follows a profile. The area is the primary key,
-which applies the limit of one profile. Deleting an area deletes its row. The database rejects the
-deletion of a profile that an area follows, because that area would lose its target without a warning.
+which applies the limit of one profile. Deleting an area deletes its row.
+
+The foreign key on the profile rejects the deletion of a profile that an area follows. The names of the
+areas are read after the rejection. The alternative, a lookup before the deletion, was rejected because an
+area can start to follow the profile between the two. An area can also stop following the profile between
+the rejection and the read: the rejection then contains no name, and a new request can succeed.
 
 The assignment is one insert that updates the row on conflict, and the foreign keys detect a missing area
 or a missing profile. The alternative, a lookup before the insert, was rejected because the area or the
