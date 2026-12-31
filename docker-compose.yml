@@ -122,7 +122,7 @@ services:
 
   # Contains its own Caddy, which only serves static files over HTTP. Why there are two: docs/ARCHITECTURE.md in pikesta-dashboard.
   pikesta-dashboard:
-    image: "agrfesta/pikesta-dashboard:0.1.0"
+    image: "agrfesta/pikesta-dashboard:1.0.0"
     container_name: pikesta-dashboard
     restart: unless-stopped
     networks:
