@@ -20,7 +20,7 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.devices.SharedHeater
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldFailure
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldSuccess
-import org.agrfesta.sh.api.core.application.usecases.heating.aScheduleFinderWithoutProfiles
+import org.agrfesta.sh.api.core.application.usecases.heating.AreaHeatingScheduleFinder
 import org.agrfesta.sh.api.core.domain.alerts.AlertLifecycle
 import org.agrfesta.sh.api.core.domain.alerts.AlertStatus
 import org.agrfesta.sh.api.core.domain.alerts.AlertTarget
@@ -33,20 +33,19 @@ import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.HomeDashboardStorageFailure
 import org.agrfesta.sh.api.domain.aDevicePrototype
+import org.agrfesta.sh.api.domain.aHeatingProfile
 import org.agrfesta.sh.api.domain.aScheduleTemperature
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAlert
-import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
 import org.agrfesta.sh.api.utils.FakeAlertsRepository
-import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.agrfesta.sh.api.utils.FakeHeaterStatesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.agrfesta.sh.api.utils.FakeSensorsCurrentReadingsRepository
-import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aRandomThermoHygroData
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.junit.jupiter.api.Test
@@ -65,10 +64,7 @@ class GetHomeDashboardServiceTest {
     private val heatingSettings = FakeHeatingSettingsRepository()
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
     private val sensorsCurrentReadingsRepository = FakeSensorsCurrentReadingsRepository()
-
-    /** Only [FakeTemperatureSettingsRepository.createSetting] reads it, and the dashboard never creates a setting. */
-    private val areasRepository = FakeAreasRepository()
-    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(areasRepository)
+    private val areaHeatingProfilesRepository = FakeAreaHeatingProfilesRepository()
     private val timeProvider: TimeProvider = mockk()
     private val alertsRepository = FakeAlertsRepository()
 
@@ -95,7 +91,7 @@ class GetHomeDashboardServiceTest {
         heatingSettings,
         areasWithDevicesRepository,
         sensorsCurrentReadingsRepository,
-        aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
+        AreaHeatingScheduleFinder(areaHeatingProfilesRepository),
         timeProvider,
         alertsRepository,
         catalog,
@@ -296,7 +292,7 @@ class GetHomeDashboardServiceTest {
 
     // heating — targetTemperature /////////////////////////////////////////////////////////////////////////////////////
 
-    @Test fun `execute() area heating targetTemperature is null when no temperature setting exists for the area`() {
+    @Test fun `execute() area heating targetTemperature is null when the area follows no profile`() {
         val area = anAreaWithDevicesView(actuators = listOf(aHeater()))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
 
@@ -312,9 +308,9 @@ class GetHomeDashboardServiceTest {
     @Test
     fun `execute() area heating targetTemperature is the default temperature when no interval matches`() {
         val area = anAreaWithDevicesView(actuators = listOf(aHeater()))
-        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = emptySet())
+        val profile = aHeatingProfile(intervals = emptySet())
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        temperatureSettingsRepository.givenSetting(setting)
+        areaHeatingProfilesRepository.givenFollows(area.uuid, profile)
         every { timeProvider.currentLocalDateTime() } returns LocalTime.of(12, 0).atDate(aDay)
 
         val result = sut.execute().shouldBeRight()
@@ -322,7 +318,7 @@ class GetHomeDashboardServiceTest {
         withClue("targetTemperature") {
             result.areas.shouldNotBeEmpty().first()
                 .measurements.heating.shouldNotBeNull()
-                .targetTemperature shouldBe FieldSuccess(setting.defaultTemperature)
+                .targetTemperature shouldBe FieldSuccess(profile.defaultTemperature)
         }
     }
 
@@ -334,9 +330,8 @@ class GetHomeDashboardServiceTest {
             startTime = LocalTime.of(13, 0),
             endTime = LocalTime.of(15, 0)
         )
-        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(interval))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        temperatureSettingsRepository.givenSetting(setting)
+        areaHeatingProfilesRepository.givenFollows(area.uuid, aHeatingProfile(intervals = setOf(interval)))
         every { timeProvider.currentLocalDateTime() } returns LocalTime.of(14, 0).atDate(aDay)
 
         val result = sut.execute().shouldBeRight()
@@ -358,13 +353,12 @@ class GetHomeDashboardServiceTest {
             endTime = LocalTime.of(9, 0),
             days = setOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY)
         )
-        val setting = anAreaTemperatureSetting(
-            areaId = area.uuid,
+        val profile = aHeatingProfile(
             defaultTemperature = Temperature.of("19.0"),
-            temperatureSchedule = setOf(workingDaysInterval)
+            intervals = setOf(workingDaysInterval)
         )
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        temperatureSettingsRepository.givenSetting(setting)
+        areaHeatingProfilesRepository.givenFollows(area.uuid, profile)
         val saturdayAtEight = LocalDateTime.of(2026, 12, 5, 8, 0)
         every { timeProvider.currentLocalDateTime() } returns saturdayAtEight
 
@@ -375,14 +369,14 @@ class GetHomeDashboardServiceTest {
         withClue("targetTemperature on saturday 08:00 should be the default, the interval holds monday to friday") {
             result.areas.shouldNotBeEmpty().first()
                 .measurements.heating.shouldNotBeNull()
-                .targetTemperature shouldBe FieldSuccess(setting.defaultTemperature)
+                .targetTemperature shouldBe FieldSuccess(profile.defaultTemperature)
         }
     }
 
-    @Test fun `execute() area heating targetTemperature is a FieldFailure when temperature settings lookup fails`() {
+    @Test fun `execute() area heating targetTemperature is a FieldFailure when the followed profile lookup fails`() {
         val area = anAreaWithDevicesView(actuators = listOf(aHeater()))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        temperatureSettingsRepository.givenReadFails()
+        areaHeatingProfilesRepository.givenReadFails()
 
         val result = sut.execute().shouldBeRight()
 
@@ -442,7 +436,7 @@ class GetHomeDashboardServiceTest {
         val result = sut.execute().shouldBeRight()
 
         // Then
-        withClue("targetTemperature should be null for an area without a heater, even with a temperature setting") {
+        withClue("targetTemperature should be null for an area without a heater, even with a profile") {
             result.areas.shouldNotBeEmpty().first()
                 .measurements.heating.shouldNotBeNull()
                 .targetTemperature shouldBe FieldSuccess(null)
@@ -538,17 +532,17 @@ class GetHomeDashboardServiceTest {
     }
 
     @Test
-    fun `execute() area heating targetTemperature is null when the area has no heater and the setting lookup fails`() {
+    fun `execute() area heating targetTemperature is null when the area has no heater and the profile lookup fails`() {
         // Given
         val area = anAreaWithDevicesView(actuators = emptyList())
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        temperatureSettingsRepository.givenReadFails()
+        areaHeatingProfilesRepository.givenReadFails()
 
         // When
         val result = sut.execute().shouldBeRight()
 
         // Then
-        withClue("targetTemperature should be null without a heater, the setting of the area is not read") {
+        withClue("targetTemperature should be null without a heater, the profile of the area is not read") {
             result.areas.shouldNotBeEmpty().first()
                 .measurements.heating.shouldNotBeNull()
                 .targetTemperature shouldBe FieldSuccess(null)
@@ -573,9 +567,8 @@ class GetHomeDashboardServiceTest {
             startTime = LocalTime.of(17, 0),
             endTime = LocalTime.of(22, 0)
         )
-        val setting = anAreaTemperatureSetting(areaId = area.uuid, temperatureSchedule = setOf(interval))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        temperatureSettingsRepository.givenSetting(setting)
+        areaHeatingProfilesRepository.givenFollows(area.uuid, aHeatingProfile(intervals = setOf(interval)))
         every { timeProvider.currentLocalDateTime() } returns LocalTime.of(18, 0).atDate(aDay)
         return scheduled
     }

@@ -9,7 +9,6 @@ at once:
 
 - `PUT /heating/enabled`, when it enables heating
 - `PUT /heating/profiles/{profileId}`
-- `PUT` and `DELETE /areas/{areaId}/heating-schedule`
 - `PUT` and `DELETE /areas/{areaId}/heating-profile`
 - `PUT` and `DELETE /areas/{areaId}/sensors/{deviceId}`
 - `PUT` and `DELETE /areas/{areaId}/actuators/{deviceId}`
@@ -143,13 +142,26 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 | Field                | Description                                                                                   |
 |----------------------|-----------------------------------------------------------------------------------------------|
 | `name`               | Required and not blank. Saved without surrounding spaces, then at most 100 characters, with no control characters such as a line break. Unique, ignoring case. |
-| `defaultTemperature` | As in [`PUT /areas/{areaId}/heating-schedule`](areas.md#put-areasareaidheating-schedule).     |
-| `intervals`          | As in [`PUT /areas/{areaId}/heating-schedule`](areas.md#put-areasareaidheating-schedule). May be empty. |
+| `defaultTemperature` | Celsius, from 5 to 30 included. Used every day when no interval is active.                    |
+| `intervals`          | May be empty.                                                                                 |
+| `intervals[].temperature` | Celsius, from 5 to 30 included.                                                          |
+| `intervals[].startTime` | In `HH:mm` format, included in the interval.                                               |
+| `intervals[].endTime` | In `HH:mm` format, excluded from the interval. Can cross midnight. Must not equal `startTime`. |
+| `intervals[].days`   | Required. At least one of `MONDAY` … `SUNDAY`, in any case and with any surrounding spaces. Repeats are ignored. |
+
+Every temperature is rounded to two decimals before the check on its limits, so `30.004` is accepted
+and saved as `30`.
+
+An interval is active only on the days it declares, in the local time zone of the home. It belongs
+to the day it starts on: when `endTime` precedes `startTime` it continues into the morning after,
+and an `endTime` of `00:00` ends it at midnight. Two intervals must not be active at the same moment
+of the week, including across midnight and from Sunday into Monday. An interval that holds every day
+lists all seven days.
 
 ### Response `201 Created`
 
-The created profile. The intervals follow the order of
-[`PUT /areas/{areaId}/heating-schedule`](areas.md#put-areasareaidheating-schedule).
+The created profile. The `intervals` are sorted by their first day of the week, then by `startTime`. The
+`days` of each interval are listed from `MONDAY` to `SUNDAY`, each once.
 
 ```json
 {
@@ -164,13 +176,31 @@ The created profile. The intervals follow the order of
 
 ### Response `400 Bad Request`
 
-Returned when the name is missing or breaks a rule of the `name` field other than its uniqueness, or
-when the schedule breaks a rule that
-[`PUT /areas/{areaId}/heating-schedule`](areas.md#put-areasareaidheating-schedule) reports with `400`.
-No profile is saved.
+Returned when at least one of these conditions holds:
+
+- the name is missing or breaks a rule of the `name` field other than its uniqueness;
+- `defaultTemperature` or an `intervals[].temperature` is outside 5 to 30;
+- an interval has no `days`, or its `days` is empty;
+- the `days` of an interval contain `null` or a name that is not a day;
+- a `startTime` or an `endTime` is not in `HH:mm` format;
+- the `endTime` of an interval is equal to its `startTime`.
+
+No profile is saved. These errors are reported before overlapping intervals.
 
 ```json
 { "message": "The name of a heating profile must not be blank" }
+```
+
+```json
+{ "message": "Invalid schedule temperature 200, expected from 5 to 30 °C" }
+```
+
+```json
+{ "message": "Invalid day 'FUNDAY', expected one of [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]" }
+```
+
+```json
+{ "message": "An interval starts and ends at the same time." }
 ```
 
 A request without `defaultTemperature` or `intervals` also returns `400`, with the default error body of
@@ -417,5 +447,13 @@ system, and follows it while heating stays disabled. If that schedule heats, the
 important areas, which then stop requiring heating. An area that never reaches its target, for example
 because its sensor reports a temperature that is too low, keeps the heater on for every area that the
 heater serves.
+
+**A profile returns `400` for an out-of-range temperature or an interval with the same start and end time,
+and `422` for overlapping intervals.** The two codes separate two kinds of error. A `400` means that one
+value or one interval is invalid by itself, whatever the rest of the request contains: a temperature
+outside the limits, no day, a malformed time, a start equal to its end. A `422` means that every value is
+valid by itself, but the set of intervals breaks a rule of the schedule. The decisions behind the
+temperature limits and the rule on start and end time are in
+[HEATING_SCHEDULE.md](../domain/HEATING_SCHEDULE.md).
 
 **The decisions on the heating profiles** are in [HEATING_PROFILE.md](../domain/HEATING_PROFILE.md).

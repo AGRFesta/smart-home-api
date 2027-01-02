@@ -167,4 +167,24 @@ class HeatingProfilesJdbcAdapterTest : AbstractJdbcAdapterTest() {
         // Then
         result.shouldBeLeft() shouldBe HeatingProfileRepositoryError
     }
+
+    @Test
+    fun `findAll() Returns HeatingProfileRepositoryError when a stored interval has equal times`() {
+        // Given
+        val profile = aHeatingProfile().also { sut.create(it).shouldBeRight() }
+        jdbcTemplate.update(
+            """
+            INSERT INTO smart_home.heating_profile_interval
+                (uuid, profile_uuid, start_time, end_time, temperature, days)
+            VALUES (:uuid, :profileUuid, '07:00', '07:00', 17.0, ARRAY['MONDAY'])
+            """.trimIndent(),
+            mapOf("uuid" to UUID.randomUUID(), "profileUuid" to profile.uuid)
+        )
+
+        // When
+        val result = sut.findAll()
+
+        // Then
+        result.shouldBeLeft() shouldBe HeatingProfileRepositoryError
+    }
 }

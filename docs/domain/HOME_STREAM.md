@@ -54,7 +54,6 @@ On connection, `HomeController.getHomeStream()` calls `HomeStreamBroadcaster.reg
 | Trigger | Published by | Frequency |
 |---|---|---|
 | Device polling cycle | `FetchSensorReadingsService` (on a successful `Right`) | Inherited from `DevicesDataFetchScheduler` (every minute) |
-| Heating target / schedule change | `ReplaceHeatingScheduleService`, `DeleteHeatingScheduleService` | Immediately on successful save |
 | Change of the heating profile an area follows | `AssignHeatingProfileToAreaService`, `RemoveHeatingProfileFromAreaService` | Immediately on successful save |
 | Update of a heating profile | `UpdateHeatingProfileService` | Immediately on successful save |
 | Heating-enabled change | `SetHeatingEnabledService` | Immediately on successful upsert |

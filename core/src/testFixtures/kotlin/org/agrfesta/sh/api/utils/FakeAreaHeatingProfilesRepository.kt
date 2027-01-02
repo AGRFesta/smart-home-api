@@ -25,8 +25,8 @@ import java.util.UUID
  * makes every later write return [HeatingProfileRepositoryError] and change nothing.
  */
 class FakeAreaHeatingProfilesRepository(
-    private val areas: AreasRepository,
-    private val profiles: FakeHeatingProfilesRepository
+    private val areas: AreasRepository = FakeAreasRepository(),
+    private val profiles: FakeHeatingProfilesRepository = FakeHeatingProfilesRepository()
 ) : AreaHeatingProfilesRepository {
     private val profileIdsByArea = mutableMapOf<UUID, UUID>()
     private var readFails = false
@@ -44,6 +44,12 @@ class FakeAreaHeatingProfilesRepository(
     /** Makes the area follow the profile, with no check that either exists. */
     fun givenFollows(areaId: UUID, profileId: UUID) {
         profileIdsByArea[areaId] = profileId
+    }
+
+    /** Stores [profile] and makes the area follow it, with no check that the area exists. */
+    fun givenFollows(areaId: UUID, profile: HeatingProfile) {
+        profiles.givenProfile(profile)
+        givenFollows(areaId, profile.uuid)
     }
 
     fun givenReadFails() {

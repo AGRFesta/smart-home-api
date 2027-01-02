@@ -84,6 +84,24 @@ class CreateHeatingProfileServiceTest {
     }
 
     @Test
+    fun `execute() returns ScheduleTemperatureOutOfRange for a default of 200 even when intervals overlap`() {
+        // Given
+        val outOfRange = Temperature.of("200")
+        val overlapping = listOf(
+            aTemperatureInterval(startTime = LocalTime.of(8, 0), endTime = LocalTime.of(10, 0)),
+            aTemperatureInterval(startTime = LocalTime.of(9, 0), endTime = LocalTime.of(11, 0))
+        )
+
+        // When
+        val result = sut.execute(HeatingProfileName.of("Sbagliato"), outOfRange, overlapping)
+
+        // Then
+        withClue("the temperature should be reported before the overlap") {
+            result.shouldBeLeft() shouldBe ScheduleTemperatureOutOfRange(outOfRange)
+        }
+    }
+
+    @Test
     fun `execute() returns OverlappingIntervals and stores no profile when intervals overlap`() {
         // Given
         val overlapping = listOf(

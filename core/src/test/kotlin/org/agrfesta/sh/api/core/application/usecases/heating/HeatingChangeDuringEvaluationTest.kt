@@ -14,15 +14,16 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefres
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
+import org.agrfesta.sh.api.domain.aHeatingProfile
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anArea
-import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
+import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeAreasRepository
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
+import org.agrfesta.sh.api.utils.FakeHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
-import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
@@ -40,7 +41,9 @@ class HeatingChangeDuringEvaluationTest {
     }
     private val areasRepository = FakeAreasRepository()
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
-    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(areasRepository)
+    private val heatingProfilesRepository = FakeHeatingProfilesRepository()
+    private val areaHeatingProfilesRepository =
+        FakeAreaHeatingProfilesRepository(areasRepository, heatingProfilesRepository)
     private val timeProvider: TimeProvider = mockk {
         every { currentLocalDateTime() } returns LocalDateTime.of(2026, 12, 7, 12, 0)
     }
@@ -49,7 +52,7 @@ class HeatingChangeDuringEvaluationTest {
     private val evaluation = EvaluateHeatingStateService(
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         areasWithDevicesRepository,
-        aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
+        AreaHeatingScheduleFinder(areaHeatingProfilesRepository),
         heatingSettings,
         timeProvider,
         HeatingActuationLock(),
@@ -61,9 +64,8 @@ class HeatingChangeDuringEvaluationTest {
             requestedEvaluation = thread { evaluation.execute() }
         }
     }
-    private val replaceSchedule = ReplaceHeatingScheduleService(
-        areasRepository,
-        temperatureSettingsRepository,
+    private val assignProfile = AssignHeatingProfileToAreaService(
+        areaHeatingProfilesRepository,
         homeStateRefreshPublisher,
         requester
     )
@@ -73,9 +75,12 @@ class HeatingChangeDuringEvaluationTest {
         heatingSettings.givenEnabled(true)
         val areaId = UUID.randomUUID()
         val heater = givenHeaterInArea(areaId, current = Temperature.of("20"))
-        temperatureSettingsRepository.givenSetting(
-            anAreaTemperatureSetting(areaId = areaId, defaultTemperature = Temperature.of("19"))
+        areaHeatingProfilesRepository.givenFollows(
+            areaId,
+            aHeatingProfile(defaultTemperature = Temperature.of("19"))
         )
+        val warmProfile = aHeatingProfile(defaultTemperature = Temperature.of("22"))
+        heatingProfilesRepository.givenProfile(warmProfile)
         val offInFlight = CountDownLatch(1)
         val releaseOff = CountDownLatch(1)
         heater.beforeOff = {
@@ -86,7 +91,7 @@ class HeatingChangeDuringEvaluationTest {
         offInFlight.await(5, SECONDS) shouldBe true
 
         // When
-        replaceSchedule.execute(areaId, Temperature.of("22"), emptyList()).shouldBeRight()
+        assignProfile.execute(areaId, warmProfile.uuid).shouldBeRight()
         requestedEvaluation.join(500)
         releaseOff.countDown()
         evaluationInProgress.join(5_000)

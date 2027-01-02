@@ -14,21 +14,20 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevic
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
-import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.heating.ActuationOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeaterActionOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeaterCommand
 import org.agrfesta.sh.api.core.domain.heating.HeatingEvaluationReport
+import org.agrfesta.sh.api.domain.aHeatingProfile
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
-import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.agrfesta.sh.api.utils.FakeHeaterStatesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
-import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
@@ -44,7 +43,7 @@ class EvaluateHeatingStateHeaterStatesTest {
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk {
         every { getAllAreasWithDevices() } answers { areas.toList().right() }
     }
-    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(FakeAreasRepository())
+    private val areaHeatingProfilesRepository = FakeAreaHeatingProfilesRepository()
     private val heatingSettings = FakeHeatingSettingsRepository().apply { givenEnabled(true) }
     private val timeProvider: TimeProvider = mockk {
         every { currentLocalDateTime() } returns LocalDateTime.of(2026, 12, 7, 12, 0)
@@ -55,7 +54,7 @@ class EvaluateHeatingStateHeaterStatesTest {
     private val sut = EvaluateHeatingStateService(
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         areasWithDevicesRepository,
-        aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
+        AreaHeatingScheduleFinder(areaHeatingProfilesRepository),
         heatingSettings,
         timeProvider,
         HeatingActuationLock(),
@@ -196,7 +195,7 @@ class EvaluateHeatingStateHeaterStatesTest {
             actuators = listOf(devicesRepository.storedDevice(heater.uuid)!!)
         )
         areas += area
-        temperatureSettingsRepository.givenSetting(AreaTemperatureSetting(area.uuid, target, emptySet()))
+        areaHeatingProfilesRepository.givenFollows(area.uuid, aHeatingProfile(defaultTemperature = target))
         return heater
     }
 }

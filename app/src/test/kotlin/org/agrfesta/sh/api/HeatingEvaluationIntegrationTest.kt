@@ -14,7 +14,8 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.areas.ActuatorsAssig
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.SensorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.AreaHeatingProfilesRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingProfilesRepository
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.core.domain.devices.Provider
@@ -22,10 +23,10 @@ import org.agrfesta.sh.api.core.domain.heating.ActuationOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeaterActionOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeaterCommand
 import org.agrfesta.sh.api.core.domain.heating.HeatingEvaluationReport
+import org.agrfesta.sh.api.domain.aHeatingProfile
 import org.agrfesta.sh.api.domain.aSensorProviderData
 import org.agrfesta.sh.api.domain.anActuatorProviderData
 import org.agrfesta.sh.api.domain.anArea
-import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.sh.api.persistence.jdbc.repositories.PropertyJdbcRepository
 import org.agrfesta.sh.api.providers.netatmo.KtorRequestFailure
 import org.agrfesta.sh.api.providers.netatmo.NetatmoClientAsserter
@@ -43,7 +44,8 @@ class HeatingEvaluationIntegrationTest(
     private val devicesRepository: DevicesRepository,
     private val sensorsAssignmentsRepository: SensorsAssignmentsRepository,
     private val actuatorsAssignmentsRepository: ActuatorsAssignmentsRepository,
-    private val temperatureSettingsRepository: TemperatureSettingsRepository,
+    private val heatingProfilesRepository: HeatingProfilesRepository,
+    private val areaHeatingProfilesRepository: AreaHeatingProfilesRepository,
     private val propertyRepository: PropertyJdbcRepository,
     private val netatmoClientAsserter: NetatmoClientAsserter,
     private val cache: Cache
@@ -62,9 +64,9 @@ class HeatingEvaluationIntegrationTest(
         propertyRepository.upsert("heating.enabled", "true")
         val livingRoom = anArea()
         areasRepository.save(livingRoom)
-        temperatureSettingsRepository.createSetting(
-            anAreaTemperatureSetting(areaId = livingRoom.uuid, defaultTemperature = Temperature.of("21"))
-        )
+        val profile = aHeatingProfile(defaultTemperature = Temperature.of("21"))
+        heatingProfilesRepository.create(profile).shouldBeRight()
+        areaHeatingProfilesRepository.assign(livingRoom.uuid, profile.uuid).shouldBeRight()
         val meterData = aSensorProviderData(model = DeviceModel("switchbot/Meter"))
         val meterId = randomGenerator.uuid()
         devicesRepository.create(meterId, meterData).shouldBeRight()

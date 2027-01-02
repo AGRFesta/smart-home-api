@@ -43,11 +43,18 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import tools.jackson.databind.ObjectMapper
+import java.time.DayOfWeek.FRIDAY
+import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.SATURDAY
 import java.time.LocalTime
 import java.util.UUID
 
 private const val ANTIGELO = """{"name": "Antigelo", "defaultTemperature": 7, "intervals": []}"""
+private const val DAY_NAMES = "[MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]"
+private const val VALID_INTERVAL =
+    """{"temperature": 21, "startTime": "07:00", "endTime": "09:00", "days": ["MONDAY"]}"""
+private const val SAME_TIME_INTERVAL =
+    """{"temperature": 21, "startTime": "07:00", "endTime": "07:00", "days": ["MONDAY"]}"""
 
 @WebMvcTest(HeatingProfilesController::class)
 @Import(SecurityConfig::class, JacksonConfiguration::class)
@@ -195,6 +202,21 @@ class HeatingProfilesControllerMvcSliceTest(
             """{"temperature": 21, "startTime": "07:00", "endTime": "09:00"}""",
             "An interval must declare at least one day"
         ),
+        Triple(
+            "an empty list of days",
+            """{"temperature": 21, "startTime": "07:00", "endTime": "09:00", "days": []}""",
+            "An interval must declare at least one day"
+        ),
+        Triple(
+            "a day that does not exist",
+            """{"temperature": 21, "startTime": "07:00", "endTime": "09:00", "days": ["MONDAY", "FUNDAY"]}""",
+            "Invalid day 'FUNDAY', expected one of $DAY_NAMES"
+        ),
+        Triple(
+            "a null day",
+            """{"temperature": 21, "startTime": "07:00", "endTime": "09:00", "days": [null]}""",
+            "Invalid day 'null', expected one of $DAY_NAMES"
+        ),
     ).map { (case, interval, message) ->
         dynamicTest("an interval with $case is rejected") {
             // When
@@ -205,6 +227,65 @@ class HeatingProfilesControllerMvcSliceTest(
 
             // Then
             withClue("the message should name the broken rule") { response.message shouldBe message }
+        }
+    }
+
+    @TestFactory fun `createHeatingProfile() rejects equal start and end times before the overlap check`() = listOf(
+        "follows" to "$VALID_INTERVAL, $SAME_TIME_INTERVAL",
+        "precedes" to "$SAME_TIME_INTERVAL, $VALID_INTERVAL",
+    ).map { (position, intervals) ->
+        dynamicTest("an interval with equal times that $position a valid one is rejected") {
+            // Given
+            every { createHeatingProfileUseCase.execute(any(), any(), any()) } returns OverlappingIntervals.left()
+
+            // When
+            val response = createExpecting(
+                status().isBadRequest,
+                """{"name": "Lavoro", "defaultTemperature": 19, "intervals": [$intervals]}"""
+            )
+
+            // Then
+            withClue("the message should name the equal times, not the overlap") {
+                response.message shouldBe "An interval starts and ends at the same time."
+            }
+        }
+    }
+
+    @Test fun `createHeatingProfile() accepts the days whatever their case, repetitions and spaces`() {
+        // Given
+        val interval = TemperatureInterval(
+            temperature = Temperature.of("21"),
+            startTime = LocalTime.of(7, 0),
+            endTime = LocalTime.of(9, 0),
+            days = setOf(MONDAY, FRIDAY)
+        )
+        val profile = aHeatingProfile(
+            name = "Lavoro",
+            defaultTemperature = Temperature.of("19"),
+            intervals = setOf(interval)
+        )
+        every {
+            createHeatingProfileUseCase.execute(profile.name, profile.defaultTemperature, listOf(interval))
+        } returns HeatingProfileView.from(profile).right()
+
+        // When
+        val response = mockMvc.perform(
+            post("/heating/profiles")
+                .contentType("application/json")
+                .authenticated()
+                .content(
+                    """
+                    {"name": "Lavoro", "defaultTemperature": 19, "intervals": [
+                        {"temperature": 21, "startTime": "07:00", "endTime": "09:00",
+                         "days": ["friday ", " Monday", "MONDAY"]}
+                    ]}
+                    """.trimIndent()
+                )
+        ).andReturn().response
+
+        // Then
+        withClue("the use case should receive monday and friday, once each, and create the profile") {
+            response.status shouldBe 201
         }
     }
 
