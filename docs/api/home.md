@@ -15,8 +15,7 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 ```json
 {
   "globalState": {
-    "heatingActive": { "type": "success", "value": true },
-    "strategy":      { "type": "success", "value": "COMFORT" }
+    "heatingActive": { "type": "success", "value": true }
   },
   "areas": [
     {
@@ -43,7 +42,6 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 | Field | Type | Notes |
 |---|---|---|
 | `globalState.heatingActive` | `FieldResult<boolean>` | Whether heating is enabled: the `heating.enabled` flag, set by [`PUT /heating/enabled`](heating.md#put-heatingenabled). It does not say whether a heater is on, which `heaterOn` reports for each area; a missing flag reads as `false` |
-| `globalState.strategy` | `FieldResult<"ECONOMY" \| "COMFORT" \| null>` | Shared heating strategy: the `heating.strategy` property, set by [`PUT /heating/strategy`](heating.md#put-heatingstrategy); `null` if none configured |
 | `areas[].id` | `UUID` | Area identifier |
 | `areas[].name` | `string` | Area display name |
 | `areas[].measurements.heating` | `HeatingMeasurements` | Always present |
@@ -96,8 +94,7 @@ body is a `HomeDashboardResponse` (identical schema to `GET /home`).
    for the first change.
 2. **Update events** — one full payload is pushed after every completed device-polling cycle and immediately
    after any heating configuration change (target temperature, heating schedule, heating profile of an area,
-   content of a heating profile, shared strategy, heating enabled flag) and after every ON or OFF command that a
-   heater executes.
+   content of a heating profile, heating enabled flag) and after every ON or OFF command that a heater executes.
 3. **Keep-alive** — a comment-only line (`: ping`) is emitted periodically so idle connections are not closed by
    proxies or load balancers. Clients ignore comment lines automatically.
 

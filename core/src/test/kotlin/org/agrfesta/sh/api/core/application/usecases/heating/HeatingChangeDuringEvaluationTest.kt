@@ -14,7 +14,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefres
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
-import org.agrfesta.sh.api.core.domain.heating.decideComfort
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anArea
@@ -42,9 +41,6 @@ class HeatingChangeDuringEvaluationTest {
     private val areasRepository = FakeAreasRepository()
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
     private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(areasRepository)
-    private val strategySelector: HeatingStrategySelector = mockk {
-        every { select() } returns ::decideComfort
-    }
     private val timeProvider: TimeProvider = mockk {
         every { currentLocalDateTime() } returns LocalDateTime.of(2026, 12, 7, 12, 0)
     }
@@ -54,7 +50,6 @@ class HeatingChangeDuringEvaluationTest {
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         areasWithDevicesRepository,
         aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
-        strategySelector,
         heatingSettings,
         timeProvider,
         HeatingActuationLock(),

@@ -2,11 +2,12 @@
 
 ## Evaluation after a change
 
-The heating evaluation reads the temperatures and the targets, then commands the heaters. It runs every
-15 minutes. A successful call to one of these endpoints also requests an evaluation at once:
+The heating evaluation reads the temperatures and the targets, then commands the heaters. A heater is
+turned on when at least one of the areas it serves requires heating, otherwise it is turned off. The
+evaluation runs every 15 minutes. A successful call to one of these endpoints also requests an evaluation
+at once:
 
 - `PUT /heating/enabled`, when it enables heating
-- `PUT /heating/strategy`
 - `PUT /heating/profiles/{profileId}`
 - `PUT` and `DELETE /areas/{areaId}/heating-schedule`
 - `PUT` and `DELETE /areas/{areaId}/heating-profile`
@@ -17,6 +18,15 @@ The heating evaluation reads the temperatures and the targets, then commands the
 The response does not wait for the evaluation, and a failure of the evaluation does not change the
 response. The evaluation waits for any evaluation in progress, then reads the new values. Each call
 requests its own evaluation.
+
+An area **requires heating** according to its current temperature, its target and the state of the heater:
+
+| Current temperature                  | The area requires heating                                         |
+|--------------------------------------|-------------------------------------------------------------------|
+| More than 1 °C below the target      | Yes                                                               |
+| Within 1 °C of the target, inclusive | Only if the heater is already on. When the state of the heater is unknown, only if the temperature is not above the target. |
+| More than 1 °C above the target      | No                                                                |
+| Current temperature or target missing | No                                                               |
 
 ## PUT /heating/enabled
 
@@ -104,62 +114,6 @@ safe.
 
 ```json
 { "message": "Heating disabled, but the heaters were not turned off: repeat the request" }
-```
-
-## PUT /heating/strategy
-
-Sets the shared heating strategy by saving the `heating.strategy` property. The shared heating
-strategy decides how the heating evaluation drives the heaters shared by several areas: `ECONOMY` or
-`COMFORT`. A save requests an [evaluation after the change](#evaluation-after-a-change), which applies
-the new value.
-
-A save sends at least one update to the clients of [`GET /home/stream`](home.md#get-homestream), and
-[`GET /home`](home.md#get-home) reports the strategy as `globalState.strategy`.
-
-### Authentication
-
-Bearer token required. Returns `401 Unauthorized` if the token is missing or invalid.
-
-### Request
-
-`Content-Type: application/json`
-
-```json
-{ "strategy": "COMFORT" }
-```
-
-| Field      | Description                                                                              |
-|------------|------------------------------------------------------------------------------------------|
-| `strategy` | `ECONOMY` or `COMFORT`. A JSON string only, matched ignoring case and surrounding spaces. |
-
-### Response `200 OK`
-
-The strategy is saved in its canonical form, in upper case. The body repeats the saved value.
-
-```json
-{ "strategy": "COMFORT" }
-```
-
-### Response `400 Bad Request`
-
-Returned when the body is not a JSON object with a string `strategy` field that names `ECONOMY` or
-`COMFORT`. The strategy keeps its previous value.
-
-```json
-{ "message": "The body must be a JSON object with a 'strategy' field: one of ECONOMY, COMFORT" }
-```
-
-### Response `415 Unsupported Media Type`
-
-Returned when the `Content-Type` is not `application/json`.
-
-### Response `500 Internal Server Error`
-
-Returned when the strategy cannot be saved. The strategy keeps its previous value and the stream
-clients receive no update.
-
-```json
-{ "message": "Unable to save the heating strategy" }
 ```
 
 ## POST /heating/profiles
@@ -459,9 +413,9 @@ Every request sends OFF to every heater, whatever its status, so a repeated requ
 for one hour. After that hour the Smarther returns to the schedule configured in Netatmo, outside this
 system, and follows it while heating stays disabled. If that schedule heats, the Smarther heats.
 
-**The strategy name ignores case and surrounding spaces.** The endpoint, the heating evaluation and
-`GET /home` read a strategy name through one function, `SharedHeatingStrategy.fromName`. The endpoint
-therefore accepts exactly the spellings that the evaluation applies and that `GET /home` reports. The
-endpoint saves the canonical name.
+**One area is enough to turn a shared heater on.** To save energy, the user lowers the target of the less
+important areas, which then stop requiring heating. An area that never reaches its target, for example
+because its sensor reports a temperature that is too low, keeps the heater on for every area that the
+heater serves.
 
 **The decisions on the heating profiles** are in [HEATING_PROFILE.md](../domain/HEATING_PROFILE.md).

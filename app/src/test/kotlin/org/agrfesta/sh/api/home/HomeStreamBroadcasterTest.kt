@@ -22,17 +22,17 @@ import org.agrfesta.sh.api.controllers.HomeDashboardResponse
 import org.agrfesta.sh.api.controllers.toResponse
 import org.agrfesta.sh.api.core.application.ports.inbounds.home.GetHomeDashboardUseCase
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldSuccess
+import org.agrfesta.sh.api.core.application.readmodels.home.AreaDashboardView
 import org.agrfesta.sh.api.core.application.readmodels.home.GlobalStateView
 import org.agrfesta.sh.api.core.application.readmodels.home.HomeDashboardView
+import org.agrfesta.sh.api.core.application.readmodels.home.MeasurementsView
 import org.agrfesta.sh.api.core.domain.failures.GetHomeDashboardFailure
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.COMFORT
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.ECONOMY
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
 import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
@@ -279,16 +279,22 @@ class HomeStreamBroadcasterTest {
     @Test fun `onHomeStateRefresh() sends last the dashboard with both changes when the first read is slow`() {
         // Given
         val client = RecordingEmitter()
-        val initial = aDashboardWith(heatingActive = true, strategy = ECONOMY)
-        val afterTheStrategyChange = aDashboardWith(heatingActive = true, strategy = COMFORT)
-        val afterBothChanges = aDashboardWith(heatingActive = false, strategy = COMFORT)
+        val newArea = AreaDashboardView(
+            id = UUID.randomUUID(),
+            name = "Living Room",
+            measurements = MeasurementsView(heating = null, humidity = null),
+            activeAlerts = FieldSuccess(emptySet())
+        )
+        val initial = aDashboardWith(heatingActive = true)
+        val afterTheNewArea = aDashboardWith(heatingActive = true, areas = listOf(newArea))
+        val afterBothChanges = aDashboardWith(heatingActive = false, areas = listOf(newArea))
         val firstReadStarted = CountDownLatch(1)
         val releaseFirstRead = CountDownLatch(1)
         every { sseEmitterFactory.create() } returns client
         every { getHomeDashboardUseCase.execute() } returns initial.right() andThenAnswer {
             firstReadStarted.countDown()
             releaseFirstRead.await(5, SECONDS)
-            afterTheStrategyChange.right()
+            afterTheNewArea.right()
         } andThen afterBothChanges.right()
         sut.register()
         client.nextDashboard()
@@ -301,7 +307,7 @@ class HomeStreamBroadcasterTest {
 
         // Then
         withClue("the dashboard with both changes should be the last one received") {
-            client.nextDashboard() shouldBe afterTheStrategyChange.toResponse()
+            client.nextDashboard() shouldBe afterTheNewArea.toResponse()
             client.nextDashboard() shouldBe afterBothChanges.toResponse()
         }
     }
@@ -386,10 +392,11 @@ class HomeStreamBroadcasterTest {
         laterClient.nextDashboard()
     }
 
-    private fun aDashboardWith(heatingActive: Boolean, strategy: SharedHeatingStrategy? = null) = HomeDashboardView(
-        globalState = GlobalStateView(heatingActive = FieldSuccess(heatingActive), strategy = FieldSuccess(strategy)),
-        areas = emptyList()
-    )
+    private fun aDashboardWith(heatingActive: Boolean, areas: List<AreaDashboardView> = emptyList()) =
+        HomeDashboardView(
+            globalState = GlobalStateView(heatingActive = FieldSuccess(heatingActive)),
+            areas = areas
+        )
 
     /** A connected client that records the dashboards it receives. */
     private class RecordingEmitter : SseEmitter() {

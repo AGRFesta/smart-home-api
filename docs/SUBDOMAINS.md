@@ -60,11 +60,10 @@ The differentiating heart of the system, and the code confirms it: it is the sub
 richest and most protected domain logic.
 
 - `core/domain/heating/`: `HeatingDecision`, `HeaterCommand`, `HeatableAreaSnapshot`,
-  `HeatingEvaluationReport`, `SharedHeatingStrategy` (`ECONOMY` / `COMFORT`), `HeatingProfile`
-- `EvaluateHeatingStateService`, `HeatingStrategySelector`, per-area heating schedules
-  (CRUD + evaluation)
+  `HeatingEvaluationReport`, `HeatingProfile`
+- `EvaluateHeatingStateService`, per-area heating schedules (CRUD + evaluation)
 - It is the only place where the system **decides** rather than records or reports: it takes
-  immutable snapshots (sensor readings + schedule + strategy) and produces commands towards
+  immutable snapshots (sensor readings + schedule + heater status) and produces commands towards
   the actuators.
 
 Evidence of core status:
@@ -74,7 +73,7 @@ Evidence of core status:
 - The domain model is kept pure, with I/O pushed into the application layer
   (`HeatableAreaSnapshot`s are built by device drivers in `EvaluateHeatingStateService`,
   never by the domain — see `ARCHITECTURE.md`).
-- No off-the-shelf product solves "shared multi-area heating with pluggable strategies":
+- No off-the-shelf product solves "multi-area heating with shared heaters and a schedule per area":
   this is exactly where the project's value lies.
 
 ## 2. Climate Monitoring (Sensor Telemetry) — **Supporting**

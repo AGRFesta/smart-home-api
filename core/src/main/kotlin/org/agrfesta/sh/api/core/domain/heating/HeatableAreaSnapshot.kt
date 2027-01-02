@@ -5,7 +5,7 @@ import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import java.util.UUID
 
 /**
- * Immutable snapshot of a heatable area, used as input to the pure heating decision functions.
+ * Immutable snapshot of a heatable area, used as input to [decideHeaterCommand].
  *
  * @property areaId the area this snapshot refers to.
  * @property currentTemperature the latest reading, or `null` when unavailable.

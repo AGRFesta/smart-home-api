@@ -13,7 +13,6 @@ import org.agrfesta.sh.api.core.application.readmodels.home.HumidityView
 import org.agrfesta.sh.api.core.application.readmodels.home.MeasurementsView
 import org.agrfesta.sh.api.core.domain.alerts.AlertType
 import org.agrfesta.sh.api.core.domain.commons.Temperature
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import java.math.BigDecimal
 import java.util.UUID
 
@@ -50,8 +49,7 @@ data class AreaDashboardResponse(
 )
 
 data class GlobalStateResponse(
-    val heatingActive: FieldResultResponse<Boolean>,
-    val strategy: FieldResultResponse<SharedHeatingStrategy?>
+    val heatingActive: FieldResultResponse<Boolean>
 )
 
 data class HomeDashboardResponse(
@@ -77,8 +75,7 @@ fun HomeDashboardView.toResponse() = HomeDashboardResponse(
 )
 
 private fun GlobalStateView.toResponse() = GlobalStateResponse(
-    heatingActive = heatingActive.toResponse(),
-    strategy = strategy.toResponse()
+    heatingActive = heatingActive.toResponse()
 )
 
 private fun AreaDashboardView.toResponse() = AreaDashboardResponse(

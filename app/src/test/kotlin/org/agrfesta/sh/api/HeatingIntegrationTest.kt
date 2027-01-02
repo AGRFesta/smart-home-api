@@ -20,9 +20,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepositor
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.core.domain.devices.Provider
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.COMFORT
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.ECONOMY
 import org.agrfesta.sh.api.domain.anActuatorProviderData
 import org.agrfesta.sh.api.domain.anArea
 import org.agrfesta.sh.api.home.HomeStreamBroadcaster
@@ -144,24 +141,6 @@ class HeatingIntegrationTest(
         }
     }
 
-    // /// setHeatingStrategy ///////////////////////////////////////////////////////////////////////////////////////////
-
-    @Test fun `setHeatingStrategy() sets COMFORT, pushes a stream update and is reflected by GET home`() {
-        // Given
-        propertyRepository.upsert("heating.strategy", "ECONOMY")
-
-        // When / Then
-        assertStrategyIsSavedPushedAndReflected(strategy = COMFORT)
-    }
-
-    @Test fun `setHeatingStrategy() sets ECONOMY, pushes a stream update and is reflected by GET home`() {
-        // Given
-        propertyRepository.upsert("heating.strategy", "COMFORT")
-
-        // When / Then
-        assertStrategyIsSavedPushedAndReflected(strategy = ECONOMY)
-    }
-
     // //////////////////////////////////////////////////////////////////////////////////////////////////////////////////
 
     private fun assertSwitchIsSavedPushedAndReflected(enabled: Boolean) {
@@ -181,26 +160,6 @@ class HeatingIntegrationTest(
         }
         withClue("GET /home should report the saved flag as heatingActive") {
             getHome().getBoolean("globalState.heatingActive.value") shouldBe enabled
-        }
-    }
-
-    private fun assertStrategyIsSavedPushedAndReflected(strategy: SharedHeatingStrategy) {
-        assertHomeStreamUpdateAfter {
-            given()
-                .authenticated()
-                .contentType(ContentType.JSON)
-                .body("""{ "strategy": "${strategy.name}" }""")
-                .`when`()
-                .put("/heating/strategy")
-                .then()
-                .statusCode(200)
-        }
-
-        withClue("heating.strategy should be saved in PostgreSQL") {
-            propertyRepository.findEntry("heating.strategy").shouldNotBeNull().value shouldBe strategy.name
-        }
-        withClue("GET /home should report the saved strategy") {
-            getHome().getString("globalState.strategy.value") shouldBe strategy.name
         }
     }
 

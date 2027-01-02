@@ -35,7 +35,7 @@ For the full picture, see **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)** (laye
 - **Device Management** — track and manage smart home devices and their lifecycle (see [docs/domain/DEVICES.md](docs/domain/DEVICES.md)).
 - **Area & Room Organization** — group devices into areas (rooms) for structured control.
 - **Climate Monitoring** — fetch and persist temperature and humidity data from sensors.
-- **Heating Control** — automated strategies (Comfort, Economy, Dynamic) driven by sensor data and schedules.
+- **Heating Control** — heaters driven automatically by sensor data and schedules.
 - **Provider Integration** — native support for:
   - **SwitchBot** (Meter, Hub Mini)
   - **Netatmo** (Smarther thermostats)

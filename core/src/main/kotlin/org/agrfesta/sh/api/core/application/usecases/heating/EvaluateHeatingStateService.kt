@@ -25,8 +25,8 @@ import org.agrfesta.sh.api.core.domain.heating.ActuationOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeatableAreaSnapshot
 import org.agrfesta.sh.api.core.domain.heating.HeaterActionOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeaterCommand
-import org.agrfesta.sh.api.core.domain.heating.HeatingDecider
 import org.agrfesta.sh.api.core.domain.heating.HeatingEvaluationReport
+import org.agrfesta.sh.api.core.domain.heating.decideHeaterCommand
 import org.agrfesta.sh.api.utils.LoggerDelegate
 import org.springframework.stereotype.Service
 import java.time.LocalDateTime
@@ -38,7 +38,6 @@ class EvaluateHeatingStateService(
     private val registeredDeviceDrivers: RegisteredDeviceDrivers,
     private val areasWithDevicesRepository: AreasWithDevicesRepository,
     private val scheduleFinder: AreaHeatingScheduleFinder,
-    private val strategySelector: HeatingStrategySelector,
     private val heatingSettingsRepository: HeatingSettingsRepository,
     private val timeProvider: TimeProvider,
     private val heatingActuationLock: HeatingActuationLock,
@@ -62,11 +61,10 @@ class EvaluateHeatingStateService(
             either { if (isEnabled().bind()) evaluateHeaters().bind() else HeatingEvaluationReport.Skipped }
         }
 
-    /** Commands every registered heater: by the strategy decision over its heatable areas, or OFF without any. */
+    /** Commands every registered heater: by the decision over its heatable areas, or OFF without any. */
     private fun evaluateHeaters(): Either<EvaluateHeatingStateFailure, HeatingEvaluationReport> = either {
         val devicesRegistry = registeredDeviceDrivers.load().bind()
         val areaDtos = areasWithDevicesRepository.getAllAreasWithDevices().mapLeft { AreasUnavailable }.bind()
-        val decide = strategySelector.select()
         val currentTime = timeProvider.currentLocalDateTime()
         val areasByHeater = areaDtos.mapNotNull { it.resolveHeatable(devicesRegistry) }
             .flatMap { area -> area.heaters.map { heater -> heater to area } }
@@ -81,14 +79,13 @@ class EvaluateHeatingStateService(
             )
         }
         val decidedOutcomes = areasByHeater.map { (heater, areas) ->
-            heater.commandByDecision(areas, decide, currentTime)
+            heater.commandByDecision(areas, currentTime)
         }
         HeatingEvaluationReport.Evaluated(decidedOutcomes + offOutcomes)
     }
 
     private fun Heater.commandByDecision(
         areas: Collection<ResolvedHeatableArea>,
-        decide: HeatingDecider,
         currentTime: LocalDateTime
     ): HeaterActionOutcome {
         val heaterStatus = callHeater(logger) { getActuatorStatus() }.fold(
@@ -106,7 +103,7 @@ class EvaluateHeatingStateService(
                 heaterStatus = heaterStatus
             )
         }
-        val command = decide(snapshots)
+        val command = decideHeaterCommand(snapshots)
         logger.info("Heating decision for heater '$uuid': $command (snapshots: $snapshots)")
         val outcome = when (command) {
             HeaterCommand.ON -> heaterCommander.turnOn(this).toActuationOutcome()

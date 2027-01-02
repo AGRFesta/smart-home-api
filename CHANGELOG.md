@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Turn on a heater when at least one of the areas it serves requires heating, for every installation: `ECONOMY`, the default until now, no longer applies. (#338)
+
+### Removed
+- Remove `PUT /heating/strategy`, `globalState.strategy` from `GET /home` and `GET /home/stream`, and the settings `heating.default-strategy` and `heating.params.economy-areas-percentage`. To save energy, give the less important areas a lower target, for example through a heating profile. A version of the smart-home-ui app older than 1.5.0 cannot read `GET /home` without the field: update the app first. (#338)
+
 ## [1.6.0] - 2026-12-28
 
 ### Added

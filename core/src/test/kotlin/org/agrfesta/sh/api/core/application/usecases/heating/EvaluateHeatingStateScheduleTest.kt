@@ -1,24 +1,18 @@
 package org.agrfesta.sh.api.core.application.usecases.heating
 
-import arrow.core.left
 import arrow.core.right
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.slot
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevicesRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.devices.FailureByException
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
-import org.agrfesta.sh.api.core.domain.heating.HeatableAreaSnapshot
-import org.agrfesta.sh.api.core.domain.heating.HeaterCommand
-import org.agrfesta.sh.api.core.domain.heating.HeatingDecider
 import org.agrfesta.sh.api.domain.aHeatingProfile
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
@@ -29,6 +23,7 @@ import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
+import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
@@ -40,7 +35,7 @@ import java.time.LocalTime
 import java.util.UUID
 
 /**
- * How the heating evaluation reads the schedule of an area: the target of the snapshot is the one of
+ * How the heating evaluation reads the schedule of an area: the target of the decision is the one of
  * the current day of the week and time.
  */
 class EvaluateHeatingStateScheduleTest {
@@ -57,16 +52,12 @@ class EvaluateHeatingStateScheduleTest {
         FakeAreaHeatingProfilesRepository(areasRepository, heatingProfilesRepository)
     private val heatingSettings = FakeHeatingSettingsRepository()
     private val timeProvider: TimeProvider = mockk()
-    private val decide: HeatingDecider = mockk()
-    private val strategySelector: HeatingStrategySelector = mockk {
-        every { select() } returns decide
-    }
+    private val heater = FakeHeater(status = ActuatorStatus.OFF)
 
     private val sut = EvaluateHeatingStateService(
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         areasWithDevicesRepository,
         AreaHeatingScheduleFinder(areaHeatingProfilesRepository, temperatureSettingsRepository),
-        strategySelector,
         heatingSettings,
         timeProvider,
         HeatingActuationLock(),
@@ -78,36 +69,33 @@ class EvaluateHeatingStateScheduleTest {
     }
 
     @Test
-    fun `execute() takes as snapshot target the default temperature on a day the interval does not declare`() {
+    fun `execute() takes as target the default temperature on a day the interval does not declare`() {
         // Given
-        val areaId = givenAHeatableArea()
-        val defaultTemperature = Temperature.of("19")
+        val areaId = givenAHeatableArea(current = Temperature.of("19"))
         val workingDaysInterval = TemperatureInterval(
-            temperature = Temperature.of("21"),
+            temperature = Temperature.of("17"),
             startTime = LocalTime.of(7, 0),
             endTime = LocalTime.of(9, 0),
             days = setOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY)
         )
         temperatureSettingsRepository.givenSetting(
-            AreaTemperatureSetting(areaId, defaultTemperature, setOf(workingDaysInterval))
+            AreaTemperatureSetting(areaId, Temperature.of("21"), setOf(workingDaysInterval))
         )
         every { timeProvider.currentLocalDateTime() } returns LocalDateTime.of(2026, 12, 5, 8, 0)
-        val snapshots = slot<Collection<HeatableAreaSnapshot>>()
-        every { decide(capture(snapshots)) } returns HeaterCommand.NONE
 
         // When
         sut.execute()
 
         // Then
-        withClue("the target on saturday 08:00 should be the default, the interval holds monday to friday") {
-            snapshots.captured.single().targetTemperature shouldBe defaultTemperature
+        withClue("the target on saturday 08:00 should be the default of 21, above the 19 of the area: heater ON") {
+            heater.commands shouldBe listOf(HeaterCommandSent.ON)
         }
     }
 
     @Test
-    fun `execute() takes as snapshot target the one of the followed profile`() {
+    fun `execute() takes as target the one of the followed profile`() {
         // Given
-        val areaId = givenAHeatableArea()
+        val areaId = givenAHeatableArea(current = Temperature.of("19.5"))
         val work = aHeatingProfile(
             name = "Lavoro",
             defaultTemperature = Temperature.of("18"),
@@ -125,27 +113,24 @@ class EvaluateHeatingStateScheduleTest {
         val mondayAtEight = LocalDateTime.of(2026, 12, 7, 8, 0)
         val mondayAtTen = LocalDateTime.of(2026, 12, 7, 10, 0)
         every { timeProvider.currentLocalDateTime() } returnsMany listOf(mondayAtEight, mondayAtTen)
-        val snapshots = mutableListOf<Collection<HeatableAreaSnapshot>>()
-        every { decide(capture(snapshots)) } returns HeaterCommand.NONE
 
         // When
         sut.execute()
         sut.execute()
 
         // Then
-        withClue("the target on monday 08:00 should be the one of the active interval, on monday 10:00 the default") {
-            snapshots.map { it.single().targetTemperature } shouldBe listOf(Temperature.of("21"), Temperature.of("18"))
+        withClue("at 19.5 the heater should be ON at 08:00 for the target of 21, OFF at 10:00 for the one of 18") {
+            heater.commands shouldBe listOf(HeaterCommandSent.ON, HeaterCommandSent.OFF)
         }
     }
 
-    /** One area with a sensor whose reading is unavailable and an OFF heater; returns the area id. */
-    private fun givenAHeatableArea(): UUID {
+    /** One area at [current] degrees, served by [heater]; returns the area id. */
+    private fun givenAHeatableArea(current: Temperature): UUID {
         val sensorDto = aSensor()
         val sensor = sensorDto.toSensorMockk(factory)
-        every { sensor.fetchReadings() } returns FailureByException(RuntimeException("unavailable")).left()
-        val heaterDto = anActuator()
-        val heater = heaterDto.toSharedHeaterMockk(factory)
-        every { heater.getActuatorStatus() } returns ActuatorStatus.OFF.right()
+        every { sensor.fetchReadings() } returns aThermoHygroDataValue(temperature = current).right()
+        val heaterDto = anActuator(uuid = heater.uuid)
+        every { factory.createDevice(heaterDto) } returns heater
         val areaDto = anAreaWithDevicesView(sensors = listOf(sensorDto), actuators = listOf(heaterDto))
         devicesRepository.givenDevice(sensorDto, heaterDto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
