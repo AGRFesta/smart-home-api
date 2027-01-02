@@ -58,7 +58,6 @@ class HeatingChangeIntegrationTest(
         cache.set(NETATMO_ACCESS_TOKEN_CACHE_KEY, aRandomUniqueString())
         netatmoClientAsserter.givenHomeStatusFetchResponse(aNetatmoHomeStatus())
         propertyRepository.upsert("heating.enabled", "true")
-        propertyRepository.upsert("heating.strategy", "COMFORT")
     }
 
     @Test fun `replaceHeatingSchedule() turns the Smarther ON when the target rises from 19 to 22 degrees`() {

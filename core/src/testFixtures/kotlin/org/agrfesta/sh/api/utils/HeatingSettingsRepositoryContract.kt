@@ -1,11 +1,8 @@
 package org.agrfesta.sh.api.utils
 
 import io.kotest.assertions.arrow.core.shouldBeRight
-import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.COMFORT
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.ECONOMY
 import org.junit.jupiter.api.Test
 
 /**
@@ -39,39 +36,5 @@ abstract class HeatingSettingsRepositoryContract {
         sut.setEnabled(false).shouldBeRight()
 
         sut.findEnabled().shouldBeRight() shouldBe false
-    }
-
-    // findStrategy()
-
-    @Test
-    fun `findStrategy() Returns null when the strategy was never written`() {
-        sut.findStrategy().shouldBeRight().shouldBeNull()
-    }
-
-    @Test
-    fun `findStrategy() Returns the strategy written by setStrategy()`() {
-        sut.setStrategy(COMFORT).shouldBeRight()
-
-        sut.findStrategy().shouldBeRight() shouldBe COMFORT
-    }
-
-    @Test
-    fun `findStrategy() Returns the last strategy written when setStrategy() overwrites it`() {
-        sut.setStrategy(COMFORT).shouldBeRight()
-
-        sut.setStrategy(ECONOMY).shouldBeRight()
-
-        sut.findStrategy().shouldBeRight() shouldBe ECONOMY
-    }
-
-    // independence of the two settings
-
-    @Test
-    fun `setStrategy() Leaves the enabled flag unchanged`() {
-        sut.setEnabled(true).shouldBeRight()
-
-        sut.setStrategy(ECONOMY).shouldBeRight()
-
-        sut.findEnabled().shouldBeRight() shouldBe true
     }
 }

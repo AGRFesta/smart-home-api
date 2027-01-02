@@ -32,7 +32,6 @@ import org.agrfesta.sh.api.core.domain.devices.DeviceStatus
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.failures.AreaRepositoryError
 import org.agrfesta.sh.api.core.domain.failures.HomeDashboardStorageFailure
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.agrfesta.sh.api.domain.aDevicePrototype
 import org.agrfesta.sh.api.domain.aScheduleTemperature
 import org.agrfesta.sh.api.domain.aSensor
@@ -142,40 +141,6 @@ class GetHomeDashboardServiceTest {
 
         withClue("heatingActive") {
             result.globalState.heatingActive shouldBe FieldFailure("Unable to retrieve heating status")
-        }
-    }
-
-    // strategy ////////////////////////////////////////////////////////////////////////////////////////////////////////
-
-    @Test fun `execute() strategy is ECONOMY when the stored strategy is ECONOMY`() {
-        heatingSettings.givenStrategy(SharedHeatingStrategy.ECONOMY)
-
-        val result = sut.execute().shouldBeRight()
-
-        withClue("strategy") { result.globalState.strategy shouldBe FieldSuccess(SharedHeatingStrategy.ECONOMY) }
-    }
-
-    @Test fun `execute() strategy is COMFORT when the stored strategy is COMFORT`() {
-        heatingSettings.givenStrategy(SharedHeatingStrategy.COMFORT)
-
-        val result = sut.execute().shouldBeRight()
-
-        withClue("strategy") { result.globalState.strategy shouldBe FieldSuccess(SharedHeatingStrategy.COMFORT) }
-    }
-
-    @Test fun `execute() strategy is null when no valid strategy is stored`() {
-        val result = sut.execute().shouldBeRight()
-
-        withClue("strategy") { result.globalState.strategy shouldBe FieldSuccess(null) }
-    }
-
-    @Test fun `execute() strategy is a field failure when the strategy lookup fails`() {
-        heatingSettings.givenReadFails()
-
-        val result = sut.execute().shouldBeRight()
-
-        withClue("strategy") {
-            result.globalState.strategy shouldBe FieldFailure("Unable to retrieve heating strategy")
         }
     }
 

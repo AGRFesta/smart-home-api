@@ -20,7 +20,6 @@ import org.agrfesta.sh.api.core.application.readmodels.home.HumidityView
 import org.agrfesta.sh.api.core.application.readmodels.home.MeasurementsView
 import org.agrfesta.sh.api.core.domain.alerts.AlertType
 import org.agrfesta.sh.api.core.domain.failures.GetHomeDashboardFailure
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.agrfesta.sh.api.home.DefaultSseEmitterFactory
 import org.agrfesta.sh.api.home.HomeStreamBroadcaster
 import org.agrfesta.sh.api.security.SecurityConfig
@@ -68,10 +67,7 @@ class HomeControllerMvcSliceTest(
         val currentTemp = aRandomTemperature()
         val targetTemp = aRandomTemperature()
         val dashboard = HomeDashboardView(
-            globalState = GlobalStateView(
-                heatingActive = FieldSuccess(true),
-                strategy = FieldSuccess(SharedHeatingStrategy.COMFORT)
-            ),
+            globalState = GlobalStateView(heatingActive = FieldSuccess(true)),
             areas = listOf(
                 AreaDashboardView(
                     id = areaId,
@@ -100,10 +96,6 @@ class HomeControllerMvcSliceTest(
             json["globalState"]["heatingActive"]["type"].asText() shouldBe "success"
             json["globalState"]["heatingActive"]["value"].asBoolean() shouldBe true
         }
-        withClue("globalState.strategy") {
-            json["globalState"]["strategy"]["type"].asText() shouldBe "success"
-            json["globalState"]["strategy"]["value"].asText() shouldBe "COMFORT"
-        }
         withClue("areas") {
             json["areas"].size() shouldBe 1
             val area = json["areas"][0]
@@ -118,10 +110,7 @@ class HomeControllerMvcSliceTest(
 
     @Test fun `getHome() serializes field failures in the response`() {
         val dashboard = HomeDashboardView(
-            globalState = GlobalStateView(
-                heatingActive = FieldSuccess(false),
-                strategy = FieldFailure("Unable to retrieve heating strategy")
-            ),
+            globalState = GlobalStateView(heatingActive = FieldFailure("Unable to retrieve heating status")),
             areas = emptyList()
         )
         every { getHomeDashboardUseCase.execute() } returns dashboard.right()
@@ -132,18 +121,15 @@ class HomeControllerMvcSliceTest(
 
         val json = objectMapper.readTree(responseBody)
 
-        withClue("globalState.strategy is a field failure") {
-            json["globalState"]["strategy"]["type"].asText() shouldBe "failure"
-            json["globalState"]["strategy"]["error"].asText() shouldBe "Unable to retrieve heating strategy"
+        withClue("globalState.heatingActive is a field failure") {
+            json["globalState"]["heatingActive"]["type"].asText() shouldBe "failure"
+            json["globalState"]["heatingActive"]["error"].asText() shouldBe "Unable to retrieve heating status"
         }
     }
 
     @Test fun `getHome() serializes area activeAlerts in the response`() {
         val dashboard = HomeDashboardView(
-            globalState = GlobalStateView(
-                heatingActive = FieldSuccess(false),
-                strategy = FieldSuccess(null)
-            ),
+            globalState = GlobalStateView(heatingActive = FieldSuccess(false)),
             areas = listOf(
                 AreaDashboardView(
                     id = UUID.randomUUID(),
@@ -176,10 +162,7 @@ class HomeControllerMvcSliceTest(
     @Test fun `getHome() serializes area heaterOn as true, false, null or a failure`() {
         // Given
         val dashboard = HomeDashboardView(
-            globalState = GlobalStateView(
-                heatingActive = FieldSuccess(true),
-                strategy = FieldSuccess(null)
-            ),
+            globalState = GlobalStateView(heatingActive = FieldSuccess(true)),
             areas = listOf(
                 FieldSuccess(true),
                 FieldSuccess(false),
@@ -237,10 +220,7 @@ class HomeControllerMvcSliceTest(
 
     @Test fun `getHomeStream() returns 200 text event-stream with the initial dashboard event`() {
         val dashboard = HomeDashboardView(
-            globalState = GlobalStateView(
-                heatingActive = FieldSuccess(true),
-                strategy = FieldSuccess(SharedHeatingStrategy.COMFORT)
-            ),
+            globalState = GlobalStateView(heatingActive = FieldSuccess(true)),
             areas = emptyList()
         )
         every { getHomeDashboardUseCase.execute() } returns dashboard.right()
@@ -254,8 +234,7 @@ class HomeControllerMvcSliceTest(
         withClue("status") { response.status shouldBe 200 }
         withClue("content type") { response.contentType shouldContain TEXT_EVENT_STREAM_VALUE }
         withClue("initial event carries the current dashboard") {
-            response.contentAsString shouldContain "\"heatingActive\""
-            response.contentAsString shouldContain "COMFORT"
+            response.contentAsString shouldContain """"heatingActive":{"type":"success","value":true}"""
         }
     }
 

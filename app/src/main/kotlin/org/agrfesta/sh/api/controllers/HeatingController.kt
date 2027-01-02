@@ -2,11 +2,8 @@ package org.agrfesta.sh.api.controllers
 
 import com.fasterxml.jackson.annotation.JsonInclude
 import org.agrfesta.sh.api.core.application.ports.inbounds.heating.SetHeatingEnabledUseCase
-import org.agrfesta.sh.api.core.application.ports.inbounds.heating.SetHeatingStrategyUseCase
 import org.agrfesta.sh.api.core.domain.failures.DevicesUnavailable
 import org.agrfesta.sh.api.core.domain.failures.HeatingEnabledStorageFailure
-import org.agrfesta.sh.api.core.domain.failures.HeatingStrategyStorageFailure
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.http.ResponseEntity.badRequest
@@ -23,7 +20,6 @@ import java.util.UUID
 @RequestMapping("/heating")
 class HeatingController(
     private val setHeatingEnabledUseCase: SetHeatingEnabledUseCase,
-    private val setHeatingStrategyUseCase: SetHeatingStrategyUseCase,
     private val objectMapper: ObjectMapper
 ) {
 
@@ -54,34 +50,6 @@ class HeatingController(
 
     private fun parseEnabled(body: String): Boolean? =
         objectMapper.readJsonObject(body)?.get("enabled")?.takeIf { it.isBoolean }?.booleanValue()
-
-    /**
-     * Sets the shared heating strategy. The name is matched ignoring case and surrounding spaces,
-     * and only a JSON string is accepted.
-     */
-    @PutMapping("/strategy", consumes = [MediaType.APPLICATION_JSON_VALUE])
-    fun setHeatingStrategy(@RequestBody(required = false) body: String?): ResponseEntity<Any> {
-        val strategy = body?.let { parseStrategy(it) }
-            ?: return badRequest().body(
-                MessageResponse(
-                    "The body must be a JSON object with a 'strategy' field: " +
-                        "one of ${SharedHeatingStrategy.entries.joinToString()}"
-                )
-            )
-        return setHeatingStrategyUseCase.execute(strategy).fold(
-            ifLeft = { failure ->
-                when (failure) {
-                    HeatingStrategyStorageFailure -> internalServerError()
-                        .body(MessageResponse("Unable to save the heating strategy"))
-                }
-            },
-            ifRight = { ok(HeatingStrategyResponse(strategy = strategy)) }
-        )
-    }
-
-    private fun parseStrategy(body: String): SharedHeatingStrategy? =
-        objectMapper.readJsonObject(body)?.get("strategy")?.takeIf { it.isString }?.stringValue()
-            ?.let { SharedHeatingStrategy.fromName(it) }
 }
 
 data class HeatingEnabledResponse(
@@ -89,5 +57,3 @@ data class HeatingEnabledResponse(
     @field:JsonInclude(JsonInclude.Include.NON_EMPTY)
     val failedHeaters: List<UUID> = emptyList()
 )
-
-data class HeatingStrategyResponse(val strategy: SharedHeatingStrategy)

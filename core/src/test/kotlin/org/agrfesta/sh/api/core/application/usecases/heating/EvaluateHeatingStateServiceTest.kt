@@ -1,27 +1,24 @@
 package org.agrfesta.sh.api.core.application.usecases.heating
 
-import arrow.core.Either
 import arrow.core.left
 import arrow.core.right
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
-import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.slot
 import io.mockk.verify
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.FailureByException
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
+import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Sensor
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.SharedHeater
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
 import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
-import org.agrfesta.sh.api.core.domain.commons.Percentage
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.devices.Device
@@ -33,14 +30,9 @@ import org.agrfesta.sh.api.core.domain.failures.AreasUnavailable
 import org.agrfesta.sh.api.core.domain.failures.DevicesUnavailable
 import org.agrfesta.sh.api.core.domain.failures.HeatingFlagUnavailable
 import org.agrfesta.sh.api.core.domain.heating.ActuationOutcome
-import org.agrfesta.sh.api.core.domain.heating.HeatableAreaSnapshot
 import org.agrfesta.sh.api.core.domain.heating.HeaterActionOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeaterCommand
-import org.agrfesta.sh.api.core.domain.heating.HeatingDecider
 import org.agrfesta.sh.api.core.domain.heating.HeatingEvaluationReport
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.COMFORT
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy.ECONOMY
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
@@ -51,7 +43,6 @@ import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
-import java.util.UUID
 
 class EvaluateHeatingStateServiceTest {
 
@@ -63,8 +54,6 @@ class EvaluateHeatingStateServiceTest {
     private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(FakeAreasRepository())
     private val heatingSettings = FakeHeatingSettingsRepository()
     private val timeProvider: TimeProvider = mockk()
-    private val strategySelector: HeatingStrategySelector = mockk()
-    private val decide: HeatingDecider = mockk()
 
     private val sut = anEvaluation()
 
@@ -72,7 +61,6 @@ class EvaluateHeatingStateServiceTest {
         every { timeProvider.currentLocalDateTime() } returns LocalDateTime.now()
         heatingSettings.givenEnabled(true)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns emptyList<AreaWithDevicesView>().right()
-        every { strategySelector.select() } returns decide
     }
 
     @Test
@@ -89,7 +77,6 @@ class EvaluateHeatingStateServiceTest {
             result shouldBe HeatingEvaluationReport.Skipped.right()
         }
         verify(exactly = 0) { areasWithDevicesRepository.getAllAreasWithDevices() }
-        verify(exactly = 0) { decide(any()) }
     }
 
     @Test
@@ -106,7 +93,6 @@ class EvaluateHeatingStateServiceTest {
             result shouldBe HeatingFlagUnavailable.left()
         }
         verify(exactly = 0) { areasWithDevicesRepository.getAllAreasWithDevices() }
-        verify(exactly = 0) { decide(any()) }
     }
 
     @Test
@@ -122,7 +108,6 @@ class EvaluateHeatingStateServiceTest {
             result shouldBe HeatingEvaluationReport.Skipped.right()
         }
         verify(exactly = 0) { areasWithDevicesRepository.getAllAreasWithDevices() }
-        verify(exactly = 0) { decide(any()) }
     }
 
     @Test
@@ -138,12 +123,13 @@ class EvaluateHeatingStateServiceTest {
             result shouldBe DevicesUnavailable.left()
         }
         verify(exactly = 0) { areasWithDevicesRepository.getAllAreasWithDevices() }
-        verify(exactly = 0) { decide(any()) }
     }
 
     @Test
-    fun `execute() returns AreasUnavailable and does not act when area fetch fails`() {
+    fun `execute() returns AreasUnavailable and commands no heater when area fetch fails`() {
         // Given
+        val (heaterDto, heater) = aStubbedHeater()
+        devicesRepository.givenDevice(heaterDto)
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns AreaRepositoryError.left()
 
         // When
@@ -153,7 +139,10 @@ class EvaluateHeatingStateServiceTest {
         withClue("a failed area fetch must surface as a failure, not as a silent skip") {
             result shouldBe AreasUnavailable.left()
         }
-        verify(exactly = 0) { decide(any()) }
+        withClue("without the areas, a registered heater should not be taken for one that serves no area") {
+            verify(exactly = 0) { heater.on() }
+            verify(exactly = 0) { heater.off() }
+        }
     }
 
     @Test
@@ -172,11 +161,10 @@ class EvaluateHeatingStateServiceTest {
         withClue("no heatable areas is a successful evaluation with an empty report, not a failure") {
             result shouldBe HeatingEvaluationReport.Evaluated(emptyList()).right()
         }
-        verify(exactly = 0) { decide(any()) }
     }
 
     @Test
-    fun `execute() does nothing when area actuator is missing from device registry`() {
+    fun `execute() commands no heater when area actuator is missing from device registry`() {
         // Given — actuator referenced in area DTO but absent from device registry: only the sensor
         //         resolves, no heater → not heatable
         val sensorDto = aSensor()
@@ -187,10 +175,12 @@ class EvaluateHeatingStateServiceTest {
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
 
         // When
-        sut.execute()
+        val result = sut.execute()
 
         // Then
-        verify(exactly = 0) { decide(any()) }
+        withClue("an actuator without a registered device should be left out of the report") {
+            result shouldBe HeatingEvaluationReport.Evaluated(emptyList()).right()
+        }
     }
 
     @Test
@@ -207,9 +197,8 @@ class EvaluateHeatingStateServiceTest {
         sut.execute()
 
         // Then
-        withClue("a heater whose only area has no resolvable sensor should receive OFF, without a strategy decision") {
+        withClue("a heater whose only area has no resolvable sensor should receive OFF") {
             verify(exactly = 1) { heater.off() }
-            verify(exactly = 0) { decide(any()) }
         }
     }
 
@@ -252,11 +241,9 @@ class EvaluateHeatingStateServiceTest {
     }
 
     @Test
-    fun `execute() reports Issued with the command when the heater actuation succeeds`() {
+    fun `execute() turns the heater ON when its area requires heating`() {
         // Given
-        val heater = givenHeatableArea().heater
-        every { decide(any()) } returns HeaterCommand.ON
-        every { heater.on() } returns Unit.right()
+        val heater = givenHeaterOfAnAreaThatRequiresHeating()
 
         // When
         val result = sut.execute()
@@ -267,13 +254,32 @@ class EvaluateHeatingStateServiceTest {
                 listOf(HeaterActionOutcome(heater.uuid, HeaterCommand.ON, ActuationOutcome.Issued))
             ).right()
         }
+        verify(exactly = 1) { heater.on() }
+        verify(exactly = 0) { heater.off() }
+    }
+
+    @Test
+    fun `execute() turns the heater OFF when its area does not require heating`() {
+        // Given
+        val heater = givenHeaterOfAnAreaAboveItsTarget()
+
+        // When
+        val result = sut.execute()
+
+        // Then
+        withClue("a successful actuation must be reported per heater with the issued command") {
+            result shouldBe HeatingEvaluationReport.Evaluated(
+                listOf(HeaterActionOutcome(heater.uuid, HeaterCommand.OFF, ActuationOutcome.Issued))
+            ).right()
+        }
+        verify(exactly = 1) { heater.off() }
+        verify(exactly = 0) { heater.on() }
     }
 
     @Test
     fun `execute() reports Failed with the actuation cause when the heater actuation fails`() {
         // Given
-        val heater = givenHeatableArea().heater
-        every { decide(any()) } returns HeaterCommand.ON
+        val heater = givenHeaterOfAnAreaThatRequiresHeating()
         val failure = object : ActuatorOperationFailure {}
         every { heater.on() } returns failure.left()
 
@@ -291,8 +297,7 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() reports Failed with the actuation cause when the heater OFF actuation fails`() {
         // Given
-        val heater = givenHeatableArea().heater
-        every { decide(any()) } returns HeaterCommand.OFF
+        val heater = givenHeaterOfAnAreaAboveItsTarget()
         val failure = object : ActuatorOperationFailure {}
         every { heater.off() } returns failure.left()
 
@@ -308,265 +313,225 @@ class EvaluateHeatingStateServiceTest {
     }
 
     @Test
-    fun `execute() reports NotNeeded when the decision is NONE`() {
+    fun `execute() keeps each heater in its status when its area is within 1 degree of the target`() {
         // Given
-        val heater = givenHeatableArea().heater
-        every { decide(any()) } returns HeaterCommand.NONE
+        val (onHeaterDto, onHeater) = aStubbedHeater(ActuatorStatus.ON)
+        val (offHeaterDto, offHeater) = aStubbedHeater(ActuatorStatus.OFF)
+        givenAreas(
+            anAreaServedBy(
+                listOf(onHeaterDto, offHeaterDto),
+                current = Temperature.of("20.5"),
+                target = Temperature.of("20")
+            )
+        )
+
+        // When
+        sut.execute()
+
+        // Then
+        withClue("the decision should read the status of each heater: the one that is ON stays ON") {
+            verify(exactly = 1) { onHeater.on() }
+            verify(exactly = 0) { onHeater.off() }
+        }
+        withClue("the decision should read the status of each heater: the one that is OFF stays OFF") {
+            verify(exactly = 1) { offHeater.off() }
+            verify(exactly = 0) { offHeater.on() }
+        }
+    }
+
+    @Test
+    fun `execute() decides with an UNDEFINED heater status when the status fetch fails`() {
+        // Given
+        val (belowHeaterDto, belowHeater) = aStubbedHeater()
+        val (aboveHeaterDto, aboveHeater) = aStubbedHeater()
+        val failure = object : ActuatorOperationFailure {}
+        every { belowHeater.getActuatorStatus() } returns failure.left()
+        every { aboveHeater.getActuatorStatus() } returns failure.left()
+        givenAreasWithin1DegreeOfTheirTarget(belowHeaterDto, aboveHeaterDto)
+
+        // When
+        sut.execute()
+
+        // Then
+        withClue("with an UNDEFINED status, only the heater of the area below its target should be ON") {
+            verify(exactly = 1) { belowHeater.on() }
+            verify(exactly = 1) { aboveHeater.off() }
+        }
+    }
+
+    @Test
+    fun `execute() decides with an UNDEFINED heater status when the status fetch of the heater throws`() {
+        // Given
+        val (belowHeaterDto, belowHeater) = aStubbedHeater()
+        val (aboveHeaterDto, aboveHeater) = aStubbedHeater()
+        val exception = IllegalStateException("driver broke the port contract")
+        every { belowHeater.getActuatorStatus() } throws exception
+        every { aboveHeater.getActuatorStatus() } throws exception
+        givenAreasWithin1DegreeOfTheirTarget(belowHeaterDto, aboveHeaterDto)
+
+        // When
+        sut.execute()
+
+        // Then
+        withClue("a status fetch that throws should degrade to UNDEFINED, as a failed fetch does") {
+            verify(exactly = 1) { belowHeater.on() }
+            verify(exactly = 1) { aboveHeater.off() }
+        }
+    }
+
+    @Test
+    fun `execute() averages sensor readings and ignores failing fetches in the area temperature`() {
+        // Given — three sensors in one area: 10, failing, 20 -> average over the two successful readings is 15
+        val (onHeaterDto, onHeater) = aStubbedHeater(ActuatorStatus.ON)
+        val (offHeaterDto, offHeater) = aStubbedHeater(ActuatorStatus.OFF)
+        givenAreas(
+            anAreaServedBy(
+                listOf(onHeaterDto, offHeaterDto),
+                sensorDtos = listOf(
+                    aStubbedSensor { every { fetchReadings() } returns aReadingOf("10") },
+                    aStubbedSensor {
+                        every { fetchReadings() } returns FailureByException(RuntimeException("unavailable")).left()
+                    },
+                    aStubbedSensor { every { fetchReadings() } returns aReadingOf("20") }
+                ),
+                target = Temperature.of("15")
+            )
+        )
+
+        // When
+        sut.execute()
+
+        // Then
+        withClue("an average of 15 is within 1 degree of the target of 15, so each heater should keep its status") {
+            verify(exactly = 1) { onHeater.on() }
+            verify(exactly = 1) { offHeater.off() }
+        }
+    }
+
+    @Test
+    fun `execute() leaves out of the area temperature the reading of a sensor whose fetch throws`() {
+        // Given — two sensors in one area: 10 and throwing -> the area temperature is 10
+        val (onHeaterDto, onHeater) = aStubbedHeater(ActuatorStatus.ON)
+        val (offHeaterDto, offHeater) = aStubbedHeater(ActuatorStatus.OFF)
+        givenAreas(
+            anAreaServedBy(
+                listOf(onHeaterDto, offHeaterDto),
+                sensorDtos = listOf(
+                    aStubbedSensor { every { fetchReadings() } returns aReadingOf("10") },
+                    aStubbedSensor {
+                        every { fetchReadings() } throws IllegalStateException("driver broke the port contract")
+                    }
+                ),
+                target = Temperature.of("10")
+            )
+        )
+
+        // When
+        sut.execute()
+
+        // Then
+        withClue("the area should be at 10, within 1 degree of the target of 10: each heater keeps its status") {
+            verify(exactly = 1) { onHeater.on() }
+            verify(exactly = 1) { offHeater.off() }
+        }
+    }
+
+    @Test
+    fun `execute() turns the heater OFF when all sensor fetches of its area fail`() {
+        // Given
+        val (heaterDto, heater) = aStubbedHeater(ActuatorStatus.ON)
+        val unavailableSensor = aStubbedSensor {
+            every { fetchReadings() } returns FailureByException(RuntimeException("unavailable")).left()
+        }
+        givenAreas(anAreaServedBy(listOf(heaterDto), listOf(unavailableSensor), target = Temperature.of("21")))
 
         // When
         val result = sut.execute()
 
         // Then
-        withClue("a NONE decision issues no command, and the report must say so") {
+        withClue("an area with an unknown temperature does not require heating, and is not an error") {
             result shouldBe HeatingEvaluationReport.Evaluated(
-                listOf(HeaterActionOutcome(heater.uuid, HeaterCommand.NONE, ActuationOutcome.NotNeeded))
+                listOf(HeaterActionOutcome(heater.uuid, HeaterCommand.OFF, ActuationOutcome.Issued))
             ).right()
         }
     }
 
     @Test
-    fun `execute() turns the heater ON when the decision is ON`() {
-        // Given
-        val heater = givenHeatableArea().heater
-        every { decide(any()) } returns HeaterCommand.ON
-
-        // When
-        sut.execute()
-
-        // Then
-        verify(exactly = 1) { heater.on() }
-        verify(exactly = 0) { heater.off() }
-    }
-
-    @Test
-    fun `execute() turns the heater OFF when the decision is OFF`() {
-        // Given
-        val heater = givenHeatableArea().heater
-        every { decide(any()) } returns HeaterCommand.OFF
-
-        // When
-        sut.execute()
-
-        // Then
-        verify(exactly = 1) { heater.off() }
-        verify(exactly = 0) { heater.on() }
-    }
-
-    @Test
-    fun `execute() does not actuate the heater when the decision is NONE`() {
-        // Given
-        val heater = givenHeatableArea().heater
-        every { decide(any()) } returns HeaterCommand.NONE
-
-        // When
-        sut.execute()
-
-        // Then
-        verify(exactly = 0) { heater.on() }
-        verify(exactly = 0) { heater.off() }
-    }
-
-    @Test
-    fun `execute() assembles the snapshot from sensor reading, area setting and heater status`() {
-        // Given
-        val currentTemperature = Temperature.of("18.5")
-        val targetTemperature = Temperature.of("21")
-        val fixture = givenHeatableArea(
-            currentTemperature = currentTemperature,
-            targetTemperature = targetTemperature,
-            heaterStatus = ActuatorStatus.ON.right()
-        )
-        val snapshots = slot<Collection<HeatableAreaSnapshot>>()
-        every { decide(capture(snapshots)) } returns HeaterCommand.NONE
-
-        // When
-        sut.execute()
-
-        // Then
-        val snapshot = snapshots.captured.single()
-        withClue("sensor reading -> currentTemperature; setting -> targetTemperature; status -> heaterStatus") {
-            snapshot.areaId shouldBe fixture.areaId
-            snapshot.currentTemperature shouldBe currentTemperature
-            snapshot.targetTemperature shouldBe targetTemperature
-            snapshot.heaterStatus shouldBe ActuatorStatus.ON
-        }
-    }
-
-    @Test
-    fun `execute() maps a heater status fetch failure to UNDEFINED in the snapshot`() {
-        // Given
-        givenHeatableArea(heaterStatus = (object : ActuatorOperationFailure {}).left())
-        val snapshots = slot<Collection<HeatableAreaSnapshot>>()
-        every { decide(capture(snapshots)) } returns HeaterCommand.NONE
-
-        // When
-        sut.execute()
-
-        // Then
-        withClue("getActuatorStatus() failure is logged (warn) and degrades to UNDEFINED, not throw") {
-            snapshots.captured.single().heaterStatus shouldBe ActuatorStatus.UNDEFINED
-        }
-    }
-
-    @Test
-    fun `execute() averages sensor readings and ignores failing fetches in the snapshot temperature`() {
-        // Given — three sensors in one area: 10, failing, 20 -> average over the two successful readings is 15
-        val sensorDto1 = aSensor()
-        val sensor1 = sensorDto1.toSensorMockk(factory)
-        every { sensor1.fetchReadings() } returns aThermoHygroDataValue(temperature = Temperature.of("10")).right()
-        val sensorDto2 = aSensor()
-        val sensor2 = sensorDto2.toSensorMockk(factory)
-        every { sensor2.fetchReadings() } returns FailureByException(RuntimeException("unavailable")).left()
-        val sensorDto3 = aSensor()
-        val sensor3 = sensorDto3.toSensorMockk(factory)
-        every { sensor3.fetchReadings() } returns aThermoHygroDataValue(temperature = Temperature.of("20")).right()
-        val (heaterDto, _) = aStubbedHeater()
-        val areaDto = anAreaWithDevicesView(
-            sensors = listOf(sensorDto1, sensorDto2, sensorDto3),
-            actuators = listOf(heaterDto)
-        )
-        devicesRepository.givenDevice(sensorDto1, sensorDto2, sensorDto3, heaterDto)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
-        val snapshots = slot<Collection<HeatableAreaSnapshot>>()
-        every { decide(capture(snapshots)) } returns HeaterCommand.NONE
-
-        // When
-        sut.execute()
-
-        // Then
-        withClue("failing fetches are skipped; the average is computed over the successful readings") {
-            snapshots.captured.single().currentTemperature shouldBe Temperature.of("15")
-        }
-    }
-
-    @Test
-    fun `execute() sets the snapshot temperature to null when all sensor fetches fail`() {
-        // Given — single sensor whose fetch fails (givenHeatableArea default)
-        givenHeatableArea()
-        val snapshots = slot<Collection<HeatableAreaSnapshot>>()
-        every { decide(capture(snapshots)) } returns HeaterCommand.NONE
-
-        // When
-        sut.execute()
-
-        // Then
-        withClue("no readings available -> currentTemperature is null, not an error") {
-            snapshots.captured.single().currentTemperature.shouldBeNull()
-        }
-    }
-
-    @Test
     fun `execute() applies a single command to a heater shared by multiple areas`() {
-        // Given — two areas referencing the same shared heater
-        val sensor1 = aStubbedSensorDto()
-        val sensor2 = aStubbedSensorDto()
+        // Given
         val (heaterDto, heater) = aStubbedHeater()
-        val area1 = anAreaWithDevicesView(sensors = listOf(sensor1), actuators = listOf(heaterDto))
-        val area2 = anAreaWithDevicesView(sensors = listOf(sensor2), actuators = listOf(heaterDto))
-        devicesRepository.givenDevice(sensor1, sensor2, heaterDto)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area1, area2).right()
-        every { decide(any()) } returns HeaterCommand.ON
+        givenAreas(
+            anAreaServedBy(listOf(heaterDto), current = Temperature.of("18"), target = Temperature.of("21")),
+            anAreaServedBy(listOf(heaterDto), current = Temperature.of("17"), target = Temperature.of("20"))
+        )
 
         // When
         sut.execute()
 
         // Then
         withClue("areas sharing one heater form a single group -> one decision, one command") {
-            verify(exactly = 1) { decide(any()) }
-            verify(exactly = 1) { heater.on() }
-        }
-    }
-
-    @Test
-    fun `execute() commands each heater once when areas use different heaters`() {
-        // Given — two areas, each with its own heater
-        val sensor1 = aStubbedSensorDto()
-        val sensor2 = aStubbedSensorDto()
-        val (heater1Dto, heater1) = aStubbedHeater()
-        val (heater2Dto, heater2) = aStubbedHeater()
-        val area1 = anAreaWithDevicesView(sensors = listOf(sensor1), actuators = listOf(heater1Dto))
-        val area2 = anAreaWithDevicesView(sensors = listOf(sensor2), actuators = listOf(heater2Dto))
-        devicesRepository.givenDevice(sensor1, sensor2, heater1Dto, heater2Dto)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area1, area2).right()
-        every { decide(any()) } returns HeaterCommand.ON
-
-        // When
-        sut.execute()
-
-        // Then
-        withClue("distinct heaters form distinct groups -> one decision and one command per heater") {
-            verify(exactly = 2) { decide(any()) }
-            verify(exactly = 1) { heater1.on() }
-            verify(exactly = 1) { heater2.on() }
-        }
-    }
-
-    @Test
-    fun `execute() with the real selector turns the shared heater ON under the configured COMFORT strategy`() {
-        // Given — 3 areas sharing one heater: 1 below range (demands), 2 in-band with heater OFF (no demand)
-        val (heaterDto, heater) = aStubbedHeater()
-        givenDiscriminatingAreas(heaterDto)
-        heatingSettings.givenStrategy(COMFORT)
-
-        // When
-        sutWithRealSelector().execute()
-
-        // Then
-        withClue("COMFORT: at least one area demands heat -> heater ON") {
             verify(exactly = 1) { heater.on() }
             verify(exactly = 0) { heater.off() }
         }
     }
 
     @Test
-    fun `execute() with the real selector turns the shared heater OFF under the configured ECONOMY strategy`() {
-        // Given — same discriminating set: demand ratio 1/3 < threshold 0.5
-        val (heaterDto, heater) = aStubbedHeater()
-        givenDiscriminatingAreas(heaterDto)
-        heatingSettings.givenStrategy(ECONOMY)
+    fun `execute() commands each heater by its own area when areas use different heaters`() {
+        // Given
+        val (heater1Dto, heater1) = aStubbedHeater()
+        val (heater2Dto, heater2) = aStubbedHeater()
+        givenAreas(
+            anAreaServedBy(listOf(heater1Dto), current = Temperature.of("18"), target = Temperature.of("21")),
+            anAreaServedBy(listOf(heater2Dto), current = Temperature.of("25"), target = Temperature.of("21"))
+        )
 
         // When
-        sutWithRealSelector().execute()
+        sut.execute()
 
         // Then
-        withClue("ECONOMY: demand ratio 1/3 < threshold 0.5 -> heater OFF") {
-            verify(exactly = 1) { heater.off() }
-            verify(exactly = 0) { heater.on() }
+        withClue("distinct heaters form distinct groups -> one decision and one command per heater") {
+            verify(exactly = 1) { heater1.on() }
+            verify(exactly = 0) { heater1.off() }
+            verify(exactly = 1) { heater2.off() }
+            verify(exactly = 0) { heater2.on() }
         }
     }
 
     @Test
-    fun `execute() with the real selector falls back to the default strategy when no strategy is configured`() {
-        // Given — default is ECONOMY; missing strategy entry must fall back to it (-> OFF on this set)
+    fun `execute() turns the shared heater ON when only one of its areas requires heating`() {
+        // Given — one area below its range, one in-band with the heater OFF, one above its range
         val (heaterDto, heater) = aStubbedHeater()
-        givenDiscriminatingAreas(heaterDto) // no strategy stored
+        givenAreas(
+            anAreaServedBy(listOf(heaterDto), current = Temperature.of("20.5"), target = Temperature.of("20")),
+            anAreaServedBy(listOf(heaterDto), current = Temperature.of("15"), target = Temperature.of("20")),
+            anAreaServedBy(listOf(heaterDto), current = Temperature.of("25"), target = Temperature.of("20"))
+        )
 
         // When
-        sutWithRealSelector(default = ECONOMY).execute()
+        sut.execute()
 
         // Then
-        withClue("missing strategy -> default ECONOMY -> heater OFF") {
-            verify(exactly = 1) { heater.off() }
-            verify(exactly = 0) { heater.on() }
+        withClue("one area that requires heating should be enough, even when another is above its target") {
+            verify(exactly = 1) { heater.on() }
+            verify(exactly = 0) { heater.off() }
         }
     }
 
     @Test
-    fun `execute() turns ON every heater of an area under COMFORT`() {
+    fun `execute() turns ON every heater of an area that requires heating`() {
         // Given — the living room, at 18° with target 21°, is served by two heaters
         val (heater1Dto, heater1) = aStubbedHeater()
         val (heater2Dto, heater2) = aStubbedHeater()
-        val (sensorDto, livingRoom) = anAreaServedBy(
-            heaterDtos = listOf(heater1Dto, heater2Dto),
-            current = Temperature.of("18"),
-            target = Temperature.of("21")
+        givenAreas(
+            anAreaServedBy(
+                listOf(heater1Dto, heater2Dto),
+                current = Temperature.of("18"),
+                target = Temperature.of("21")
+            )
         )
-        devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        heatingSettings.givenStrategy(COMFORT)
 
         // When
-        val result = sutWithRealSelector().execute()
+        val result = sut.execute()
 
         // Then
         withClue("each heater of an area should receive its own command: both heaters ON") {
@@ -605,18 +570,13 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() turns ON a heater of a heatable area when the OFF of a heater without areas fails`() {
         // Given
-        val (heater1Dto, heater1) = aStubbedHeater()
-        val (heater2Dto, heater2) = aStubbedHeater()
+        val heater1 = givenHeaterOfAnAreaThatRequiresHeating()
+        val heater2 = givenHeaterWithoutAreas()
         val failure = object : ActuatorOperationFailure {}
         every { heater2.off() } returns failure.left()
-        val (sensorDto, livingRoom) =
-            anAreaServedBy(listOf(heater1Dto), current = Temperature.of("18"), target = Temperature.of("21"))
-        devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        heatingSettings.givenStrategy(COMFORT)
 
         // When
-        val result = sutWithRealSelector().execute()
+        val result = sut.execute()
 
         // Then
         withClue("a failed OFF should be reported and should not stop the ON of the other heater") {
@@ -631,18 +591,13 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() turns OFF a heater without areas when the ON of a heater of a heatable area fails`() {
         // Given
-        val (heater1Dto, heater1) = aStubbedHeater()
-        val (heater2Dto, heater2) = aStubbedHeater()
+        val heater1 = givenHeaterOfAnAreaThatRequiresHeating()
+        val heater2 = givenHeaterWithoutAreas()
         val failure = object : ActuatorOperationFailure {}
         every { heater1.on() } returns failure.left()
-        val (sensorDto, livingRoom) =
-            anAreaServedBy(listOf(heater1Dto), current = Temperature.of("18"), target = Temperature.of("21"))
-        devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        heatingSettings.givenStrategy(COMFORT)
 
         // When
-        val result = sutWithRealSelector().execute()
+        val result = sut.execute()
 
         // Then
         withClue("a failed ON should be reported and should not stop the OFF of the other heater") {
@@ -657,18 +612,13 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() reports a failed OFF and turns ON the other heater when the OFF of a heater without areas throws`() {
         // Given
-        val (heater1Dto, heater1) = aStubbedHeater()
-        val (heater2Dto, heater2) = aStubbedHeater()
+        val heater1 = givenHeaterOfAnAreaThatRequiresHeating()
+        val heater2 = givenHeaterWithoutAreas()
         val exception = IllegalStateException("driver broke the port contract")
         every { heater2.off() } throws exception
-        val (sensorDto, livingRoom) =
-            anAreaServedBy(listOf(heater1Dto), current = Temperature.of("18"), target = Temperature.of("21"))
-        devicesRepository.givenDevice(sensorDto, heater1Dto, heater2Dto)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(livingRoom).right()
-        heatingSettings.givenStrategy(COMFORT)
 
         // When
-        val result = sutWithRealSelector().execute()
+        val result = sut.execute()
 
         // Then
         withClue("an OFF that throws should be reported as failed and should not stop the ON of the other heater") {
@@ -687,8 +637,7 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() reports a failed ON when the ON of a heater throws`() {
         // Given
-        val heater = givenHeatableArea().heater
-        every { decide(any()) } returns HeaterCommand.ON
+        val heater = givenHeaterOfAnAreaThatRequiresHeating()
         val exception = IllegalStateException("driver broke the port contract")
         every { heater.on() } throws exception
 
@@ -712,8 +661,7 @@ class EvaluateHeatingStateServiceTest {
     @Test
     fun `execute() reports a failed OFF when the OFF decided for a heater throws`() {
         // Given
-        val heater = givenHeatableArea().heater
-        every { decide(any()) } returns HeaterCommand.OFF
+        val heater = givenHeaterOfAnAreaAboveItsTarget()
         val exception = IllegalStateException("driver broke the port contract")
         every { heater.off() } throws exception
 
@@ -721,7 +669,7 @@ class EvaluateHeatingStateServiceTest {
         val result = sut.execute()
 
         // Then
-        withClue("an OFF decided by the strategy that throws should be reported as a failed OFF") {
+        withClue("an OFF decided for the areas of a heater that throws should be reported as a failed OFF") {
             result shouldBe HeatingEvaluationReport.Evaluated(
                 listOf(
                     HeaterActionOutcome(
@@ -734,140 +682,82 @@ class EvaluateHeatingStateServiceTest {
         }
     }
 
-    @Test
-    fun `execute() decides with an UNDEFINED heater status when the status fetch of the heater throws`() {
-        // Given
-        val heater = givenHeatableArea().heater
-        every { heater.getActuatorStatus() } throws IllegalStateException("driver broke the port contract")
-        val snapshots = slot<Collection<HeatableAreaSnapshot>>()
-        every { decide(capture(snapshots)) } returns HeaterCommand.NONE
+    private fun anEvaluation(heatingSettings: HeatingSettingsRepository = this.heatingSettings) =
+        EvaluateHeatingStateService(
+            RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
+            areasWithDevicesRepository,
+            aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
+            heatingSettings,
+            timeProvider,
+            HeatingActuationLock(),
+            aHeaterCommander(devicesRepository)
+        )
 
-        // When
-        sut.execute()
-
-        // Then
-        withClue("a status fetch that throws should degrade to UNDEFINED, as a failed fetch does") {
-            snapshots.captured.single().heaterStatus shouldBe ActuatorStatus.UNDEFINED
-        }
+    private fun givenHeaterOfAnAreaThatRequiresHeating(): SharedHeater {
+        val (heaterDto, heater) = aStubbedHeater()
+        givenAreas(anAreaServedBy(listOf(heaterDto), current = Temperature.of("18"), target = Temperature.of("21")))
+        return heater
     }
 
-    @Test
-    fun `execute() leaves out of the area temperature the reading of a sensor whose fetch throws`() {
-        // Given — two sensors in one area: 10 and throwing -> the area temperature is 10
-        val sensorDto1 = aSensor()
-        val sensor1 = sensorDto1.toSensorMockk(factory)
-        every { sensor1.fetchReadings() } returns aThermoHygroDataValue(temperature = Temperature.of("10")).right()
-        val sensorDto2 = aSensor()
-        val sensor2 = sensorDto2.toSensorMockk(factory)
-        every { sensor2.fetchReadings() } throws IllegalStateException("driver broke the port contract")
-        val (heaterDto, _) = aStubbedHeater()
-        val areaDto = anAreaWithDevicesView(sensors = listOf(sensorDto1, sensorDto2), actuators = listOf(heaterDto))
-        devicesRepository.givenDevice(sensorDto1, sensorDto2, heaterDto)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
-        val snapshots = slot<Collection<HeatableAreaSnapshot>>()
-        every { decide(capture(snapshots)) } returns HeaterCommand.NONE
-
-        // When
-        sut.execute()
-
-        // Then
-        withClue("a fetch that throws should be skipped, as a failed fetch is") {
-            snapshots.captured.single().currentTemperature shouldBe Temperature.of("10")
-        }
+    private fun givenHeaterOfAnAreaAboveItsTarget(): SharedHeater {
+        val (heaterDto, heater) = aStubbedHeater()
+        givenAreas(anAreaServedBy(listOf(heaterDto), current = Temperature.of("25"), target = Temperature.of("21")))
+        return heater
     }
 
-    private fun anEvaluation(
-        heatingSettings: HeatingSettingsRepository = this.heatingSettings,
-        strategySelector: HeatingStrategySelector = this.strategySelector
-    ) = EvaluateHeatingStateService(
-        RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
-        areasWithDevicesRepository,
-        aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
-        strategySelector,
-        heatingSettings,
-        timeProvider,
-        HeatingActuationLock(),
-        aHeaterCommander(devicesRepository)
-    )
-
-    private fun sutWithRealSelector(default: SharedHeatingStrategy = ECONOMY) =
-        anEvaluation(strategySelector = HeatingStrategySelector(default, Percentage.of("0.5"), heatingSettings))
+    private fun givenHeaterWithoutAreas(): SharedHeater {
+        val (heaterDto, heater) = aStubbedHeater()
+        devicesRepository.givenDevice(heaterDto)
+        return heater
+    }
 
     /**
-     * Wires three areas that all share [heaterDto]: one below its target range (demands heat) and two
-     * in-band with the heater OFF (no demand, none above range). COMFORT -> ON, ECONOMY (0.5) -> OFF.
+     * Two areas whose command depends on the heater status: the one of [belowHeaterDto] is half a degree below
+     * its target, the one of [aboveHeaterDto] half a degree above.
      */
-    private fun givenDiscriminatingAreas(heaterDto: Device) {
-        val below = anAreaSharing(heaterDto, current = Temperature.of("15"), target = Temperature.of("20"))
-        val inBandA = anAreaSharing(heaterDto, current = Temperature.of("20.5"), target = Temperature.of("20"))
-        val inBandB = anAreaSharing(heaterDto, current = Temperature.of("20.5"), target = Temperature.of("20"))
-        devicesRepository.givenDevice(heaterDto, below.first, inBandA.first, inBandB.first)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns
-            listOf(below.second, inBandA.second, inBandB.second).right()
-    }
+    private fun givenAreasWithin1DegreeOfTheirTarget(belowHeaterDto: Device, aboveHeaterDto: Device) = givenAreas(
+        anAreaServedBy(listOf(belowHeaterDto), current = Temperature.of("19.5"), target = Temperature.of("20")),
+        anAreaServedBy(listOf(aboveHeaterDto), current = Temperature.of("20.5"), target = Temperature.of("20"))
+    )
 
-    private fun anAreaSharing(
-        heaterDto: Device,
-        current: Temperature,
-        target: Temperature
-    ): Pair<Device, AreaWithDevicesView> = anAreaServedBy(listOf(heaterDto), current, target)
+    /** Makes [areas] the only areas of the home, and registers their devices. */
+    private fun givenAreas(vararg areas: AreaWithDevicesView) {
+        areas.flatMap { it.sensors + it.actuators }.forEach { devicesRepository.givenDevice(it) }
+        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns areas.toList().right()
+    }
 
     /** One area with a single sensor reading [current] and a [target] setting, served by [heaterDtos]. */
+    private fun anAreaServedBy(heaterDtos: List<Device>, current: Temperature, target: Temperature) = anAreaServedBy(
+        heaterDtos,
+        listOf(
+            aStubbedSensor { every { fetchReadings() } returns aThermoHygroDataValue(temperature = current).right() }
+        ),
+        target
+    )
+
     private fun anAreaServedBy(
         heaterDtos: List<Device>,
-        current: Temperature,
+        sensorDtos: List<Device>,
         target: Temperature
-    ): Pair<Device, AreaWithDevicesView> {
-        val sensorDto = aSensor()
-        val sensor = sensorDto.toSensorMockk(factory)
-        every { sensor.fetchReadings() } returns aThermoHygroDataValue(temperature = current).right()
-        val areaDto = anAreaWithDevicesView(sensors = listOf(sensorDto), actuators = heaterDtos)
+    ): AreaWithDevicesView {
+        val areaDto = anAreaWithDevicesView(sensors = sensorDtos, actuators = heaterDtos)
         temperatureSettingsRepository.givenSetting(AreaTemperatureSetting(areaDto.uuid, target, emptySet()))
-        return sensorDto to areaDto
+        return areaDto
     }
 
-    private fun aStubbedSensorDto(): Device {
+    private fun aStubbedSensor(stub: Sensor.() -> Unit): Device {
         val sensorDto = aSensor()
-        val sensor = sensorDto.toSensorMockk(factory)
-        every { sensor.fetchReadings() } returns FailureByException(RuntimeException("unavailable")).left()
+        sensorDto.toSensorMockk(factory).stub()
         return sensorDto
     }
 
-    private fun aStubbedHeater(): Pair<Device, SharedHeater> {
+    private fun aReadingOf(temperature: String) =
+        aThermoHygroDataValue(temperature = Temperature.of(temperature)).right()
+
+    private fun aStubbedHeater(status: ActuatorStatus = ActuatorStatus.OFF): Pair<Device, SharedHeater> {
         val actuatorDto = anActuator()
         val heater = actuatorDto.toSharedHeaterMockk(factory)
-        every { heater.getActuatorStatus() } returns ActuatorStatus.OFF.right()
+        every { heater.getActuatorStatus() } returns status.right()
         return actuatorDto to heater
     }
-
-    /**
-     * Builds a single heatable area (one sensor + one shared heater) wired into the device and area
-     * repositories, returning its area id and heater. By default the sensor reading is unavailable and
-     * no temperature setting is configured, so snapshot assembly never throws while leaving the snapshot
-     * fields irrelevant when the [decide] decision is mocked. Pass values to control specific fields.
-     */
-    private fun givenHeatableArea(
-        currentTemperature: Temperature? = null,
-        targetTemperature: Temperature? = null,
-        heaterStatus: Either<ActuatorOperationFailure, ActuatorStatus> = ActuatorStatus.OFF.right()
-    ): HeatableAreaFixture {
-        val sensorDto = aSensor()
-        val sensor = sensorDto.toSensorMockk(factory)
-        every { sensor.fetchReadings() } returns (
-            currentTemperature?.let { aThermoHygroDataValue(temperature = it).right() }
-                ?: FailureByException(RuntimeException("unavailable")).left()
-            )
-        val actuatorDto = anActuator()
-        val heater = actuatorDto.toSharedHeaterMockk(factory)
-        every { heater.getActuatorStatus() } returns heaterStatus
-        val areaDto = anAreaWithDevicesView(sensors = listOf(sensorDto), actuators = listOf(actuatorDto))
-        targetTemperature?.let {
-            temperatureSettingsRepository.givenSetting(AreaTemperatureSetting(areaDto.uuid, it, emptySet()))
-        }
-        devicesRepository.givenDevice(sensorDto, actuatorDto)
-        every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(areaDto).right()
-        return HeatableAreaFixture(areaDto.uuid, heater)
-    }
-
-    private data class HeatableAreaFixture(val areaId: UUID, val heater: SharedHeater)
 }

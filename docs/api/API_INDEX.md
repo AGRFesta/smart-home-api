@@ -24,7 +24,6 @@ to the fields the endpoint declares; an unknown field never causes a `400`.
 | `GET`    | `/home`  | [home](home.md#get-home) | BFF dashboard — global state + areas |
 | `GET`    | `/home/stream` | [home](home.md#get-homestream) | SSE stream — pushes the dashboard on every home-state change |
 | `PUT`    | `/heating/enabled` | [heating](heating.md#put-heatingenabled) | Switch heating on or off (the `heating.enabled` flag); disabling turns every heater off |
-| `PUT`    | `/heating/strategy` | [heating](heating.md#put-heatingstrategy) | Set the shared heating strategy (the `heating.strategy` property) |
 | `POST`   | `/heating/profiles` | [heating](heating.md#post-heatingprofiles) | Create a heating profile: a schedule with a name, which areas can follow |
 | `PUT`    | `/heating/profiles/{profileId}` | [heating](heating.md#put-heatingprofilesprofileid) | Replace the name and the schedule of a heating profile, for every area that follows it |
 | `DELETE` | `/heating/profiles/{profileId}` | [heating](heating.md#delete-heatingprofilesprofileid) | Delete a heating profile that no area follows |

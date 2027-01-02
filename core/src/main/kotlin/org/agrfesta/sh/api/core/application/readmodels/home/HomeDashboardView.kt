@@ -3,7 +3,6 @@ package org.agrfesta.sh.api.core.application.readmodels.home
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldResult
 import org.agrfesta.sh.api.core.domain.alerts.AlertType
 import org.agrfesta.sh.api.core.domain.commons.Temperature
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import java.math.BigDecimal
 import java.util.UUID
 
@@ -30,8 +29,7 @@ data class AreaDashboardView(
 )
 
 data class GlobalStateView(
-    val heatingActive: FieldResult<Boolean>,
-    val strategy: FieldResult<SharedHeatingStrategy?>
+    val heatingActive: FieldResult<Boolean>
 )
 
 data class HomeDashboardView(

@@ -100,9 +100,8 @@ class HomeIntegrationTest(
         }
     }
 
-    @Test fun `getHome() reflects heating properties stored in PostgreSQL`() {
+    @Test fun `getHome() reflects the heating flag stored in PostgreSQL`() {
         propertyRepository.upsert("heating.enabled", "true")
-        propertyRepository.upsert("heating.strategy", "COMFORT")
 
         val json = given()
             .authenticated()
@@ -115,10 +114,6 @@ class HomeIntegrationTest(
         withClue("heatingActive is true") {
             json.getString("globalState.heatingActive.type") shouldBe "success"
             json.getBoolean("globalState.heatingActive.value") shouldBe true
-        }
-        withClue("strategy is COMFORT") {
-            json.getString("globalState.strategy.type") shouldBe "success"
-            json.getString("globalState.strategy.value") shouldBe "COMFORT"
         }
     }
 

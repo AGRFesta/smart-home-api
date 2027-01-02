@@ -14,12 +14,12 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevic
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
+import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.core.domain.heating.ActuationOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeaterActionOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeaterCommand
-import org.agrfesta.sh.api.core.domain.heating.HeatingDecider
 import org.agrfesta.sh.api.core.domain.heating.HeatingEvaluationReport
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
@@ -44,10 +44,7 @@ class EvaluateHeatingStateHeaterStatesTest {
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk {
         every { getAllAreasWithDevices() } answers { areas.toList().right() }
     }
-    private val decide: HeatingDecider = mockk()
-    private val strategySelector: HeatingStrategySelector = mockk {
-        every { select() } returns decide
-    }
+    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(FakeAreasRepository())
     private val heatingSettings = FakeHeatingSettingsRepository().apply { givenEnabled(true) }
     private val timeProvider: TimeProvider = mockk {
         every { currentLocalDateTime() } returns LocalDateTime.of(2026, 12, 7, 12, 0)
@@ -58,8 +55,7 @@ class EvaluateHeatingStateHeaterStatesTest {
     private val sut = EvaluateHeatingStateService(
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         areasWithDevicesRepository,
-        aScheduleFinderWithoutProfiles(FakeTemperatureSettingsRepository(FakeAreasRepository())),
-        strategySelector,
+        aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
         heatingSettings,
         timeProvider,
         HeatingActuationLock(),
@@ -68,8 +64,7 @@ class EvaluateHeatingStateHeaterStatesTest {
 
     @Test fun `execute() stores the heater as on after a successful ON`() {
         // Given
-        val heater = givenHeaterOfAHeatableArea()
-        every { decide(any()) } returns HeaterCommand.ON
+        val heater = givenHeaterOfAnAreaThatRequiresHeating()
 
         // When
         sut.execute()
@@ -82,8 +77,7 @@ class EvaluateHeatingStateHeaterStatesTest {
 
     @Test fun `execute() stores the heater as off after a successful OFF`() {
         // Given
-        val heater = givenHeaterOfAHeatableArea()
-        every { decide(any()) } returns HeaterCommand.OFF
+        val heater = givenHeaterOfAnAreaAboveItsTarget()
 
         // When
         sut.execute()
@@ -109,10 +103,9 @@ class EvaluateHeatingStateHeaterStatesTest {
 
     @Test fun `execute() keeps the heater stored as on when its OFF fails`() {
         // Given
-        val heater = givenHeaterOfAHeatableArea()
+        val heater = givenHeaterOfAnAreaAboveItsTarget()
         heaterStates.givenState(heater.uuid, isOn = true)
         heater.givenOffFails()
-        every { decide(any()) } returns HeaterCommand.OFF
 
         // When
         sut.execute()
@@ -125,10 +118,9 @@ class EvaluateHeatingStateHeaterStatesTest {
 
     @Test fun `execute() keeps the heater stored as off when its ON fails`() {
         // Given
-        val heater = givenHeaterOfAHeatableArea()
+        val heater = givenHeaterOfAnAreaThatRequiresHeating()
         heaterStates.givenState(heater.uuid, isOn = false)
         heater.givenOnFails()
-        every { decide(any()) } returns HeaterCommand.ON
 
         // When
         sut.execute()
@@ -141,8 +133,7 @@ class EvaluateHeatingStateHeaterStatesTest {
 
     @Test fun `execute() publishes a home state refresh after storing the state of the heater`() {
         // Given
-        val heater = givenHeaterOfAHeatableArea()
-        every { decide(any()) } returns HeaterCommand.ON
+        val heater = givenHeaterOfAnAreaThatRequiresHeating()
         val statesAtRefresh = mutableListOf<Map<UUID, Boolean>>()
         every { homeStateRefreshPublisher.publish() } answers { statesAtRefresh += heaterStates.storedStates() }
 
@@ -157,10 +148,9 @@ class EvaluateHeatingStateHeaterStatesTest {
 
     @Test fun `execute() reports the command as issued and publishes no refresh when the state cannot be stored`() {
         // Given
-        val notStored = givenHeaterOfAHeatableArea()
-        val stored = givenHeaterOfAHeatableArea()
+        val notStored = givenHeaterOfAnAreaThatRequiresHeating()
+        val stored = givenHeaterOfAnAreaThatRequiresHeating()
         heaterStates.givenSaveFails(notStored.uuid)
-        every { decide(any()) } returns HeaterCommand.ON
 
         // When
         val report = sut.execute()
@@ -189,16 +179,24 @@ class EvaluateHeatingStateHeaterStatesTest {
         return heater
     }
 
-    private fun givenHeaterOfAHeatableArea(): FakeHeater {
+    private fun givenHeaterOfAnAreaThatRequiresHeating() =
+        givenHeaterOfAnArea(current = Temperature.of("18"), target = Temperature.of("21"))
+
+    private fun givenHeaterOfAnAreaAboveItsTarget() =
+        givenHeaterOfAnArea(current = Temperature.of("18"), target = Temperature.of("15"))
+
+    private fun givenHeaterOfAnArea(current: Temperature, target: Temperature): FakeHeater {
         val heater = givenRegisteredHeater()
         val sensorRecord = aSensor()
         devicesRepository.givenDevice(sensorRecord)
         val sensor = sensorRecord.toSensorMockk(factory)
-        every { sensor.fetchReadings() } returns aThermoHygroDataValue(temperature = Temperature.of("18")).right()
-        areas += anAreaWithDevicesView(
+        every { sensor.fetchReadings() } returns aThermoHygroDataValue(temperature = current).right()
+        val area = anAreaWithDevicesView(
             sensors = listOf(sensorRecord),
             actuators = listOf(devicesRepository.storedDevice(heater.uuid)!!)
         )
+        areas += area
+        temperatureSettingsRepository.givenSetting(AreaTemperatureSetting(area.uuid, target, emptySet()))
         return heater
     }
 }

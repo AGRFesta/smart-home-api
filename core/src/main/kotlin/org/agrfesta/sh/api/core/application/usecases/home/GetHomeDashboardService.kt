@@ -32,7 +32,6 @@ import org.agrfesta.sh.api.core.domain.failures.GetAlertsFailure
 import org.agrfesta.sh.api.core.domain.failures.GetHomeDashboardFailure
 import org.agrfesta.sh.api.core.domain.failures.HomeDashboardStorageFailure
 import org.agrfesta.sh.api.core.domain.failures.ReadingsLookupFailure
-import org.agrfesta.sh.api.core.domain.heating.SharedHeatingStrategy
 import org.springframework.stereotype.Service
 import java.math.BigDecimal
 import java.time.LocalDateTime
@@ -61,10 +60,7 @@ class GetHomeDashboardService(
                 // Without the stored states, the state of every heater is unknown.
                 val heaterStates = heaterStatesRepository.findAll().getOrElse { emptyMap() }
                 HomeDashboardView(
-                    globalState = GlobalStateView(
-                        heatingActive = heatingActive,
-                        strategy = resolveStrategy()
-                    ),
+                    globalState = GlobalStateView(heatingActive = heatingActive),
                     areas = areas.map { area ->
                         val readings = area.sensors.map { sensorsCurrentReadingsRepository.findBy(it) }
                         AreaDashboardView(
@@ -108,13 +104,6 @@ class GetHomeDashboardService(
         heatingSettingsRepository.findEnabled()
             .fold(
                 { FieldFailure("Unable to retrieve heating status") },
-                { FieldSuccess(it) }
-            )
-
-    private fun resolveStrategy(): FieldResult<SharedHeatingStrategy?> =
-        heatingSettingsRepository.findStrategy()
-            .fold(
-                { FieldFailure("Unable to retrieve heating strategy") },
                 { FieldSuccess(it) }
             )
 

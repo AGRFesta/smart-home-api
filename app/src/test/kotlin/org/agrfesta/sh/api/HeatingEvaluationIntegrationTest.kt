@@ -60,7 +60,6 @@ class HeatingEvaluationIntegrationTest(
     @Test fun `execute() commands every heater when Netatmo answers 503 to the OFF command of one Smarther`() {
         // Given
         propertyRepository.upsert("heating.enabled", "true")
-        propertyRepository.upsert("heating.strategy", "COMFORT")
         val livingRoom = anArea()
         areasRepository.save(livingRoom)
         temperatureSettingsRepository.createSetting(
