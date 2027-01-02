@@ -10,7 +10,6 @@ import io.mockk.coEvery
 import io.restassured.RestAssured.given
 import io.restassured.http.ContentType
 import kotlinx.coroutines.runBlocking
-import org.agrfesta.sh.api.controllers.HeatingProfileResponse
 import org.agrfesta.sh.api.controllers.HeatingScheduleResponse
 import org.agrfesta.sh.api.controllers.authenticated
 import org.agrfesta.sh.api.core.application.ports.outbounds.Cache
@@ -18,14 +17,15 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.areas.ActuatorsAssig
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.SensorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.AreaHeatingProfilesRepository
+import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingProfilesRepository
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.core.domain.devices.Provider
+import org.agrfesta.sh.api.domain.aHeatingProfile
 import org.agrfesta.sh.api.domain.aSensorProviderData
 import org.agrfesta.sh.api.domain.anActuatorProviderData
 import org.agrfesta.sh.api.domain.anArea
-import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.sh.api.persistence.jdbc.repositories.PropertyJdbcRepository
 import org.agrfesta.sh.api.providers.netatmo.NetatmoClientAsserter
 import org.agrfesta.sh.api.providers.netatmo.NetatmoService.Companion.NETATMO_ACCESS_TOKEN_CACHE_KEY
@@ -44,7 +44,8 @@ class HeatingChangeIntegrationTest(
     private val devicesRepository: DevicesRepository,
     private val sensorsAssignmentsRepository: SensorsAssignmentsRepository,
     private val actuatorsAssignmentsRepository: ActuatorsAssignmentsRepository,
-    private val temperatureSettingsRepository: TemperatureSettingsRepository,
+    private val heatingProfilesRepository: HeatingProfilesRepository,
+    private val areaHeatingProfilesRepository: AreaHeatingProfilesRepository,
     private val propertyRepository: PropertyJdbcRepository,
     private val netatmoClientAsserter: NetatmoClientAsserter,
     private val cache: Cache
@@ -60,25 +61,13 @@ class HeatingChangeIntegrationTest(
         propertyRepository.upsert("heating.enabled", "true")
     }
 
-    @Test fun `replaceHeatingSchedule() turns the Smarther ON when the target rises from 19 to 22 degrees`() {
-        // Given
-        val areaId = givenAreaWithSmarther(current = "20.0", target = "19")
-        netatmoClientAsserter.givenSetStatusResponse(aJsonNode())
-
-        // When
-        replaceTarget(areaId, "22")
-
-        // Then
-        assertOnIsSent()
-    }
-
-    @Test fun `replaceHeatingSchedule() returns 200 and saves the target when Netatmo answers 503 to the command`() {
+    @Test fun `assignHeatingProfile() returns 204 and saves the target when Netatmo answers 503 to the command`() {
         // Given
         val areaId = givenAreaWithSmarther(current = "20.0", target = "19")
         netatmoClientAsserter.givenSetStatusFailureFor(BigDecimal("30"), HttpStatusCode.ServiceUnavailable)
 
         // When
-        replaceTarget(areaId, "22")
+        assignProfileWithTarget(areaId, "22")
 
         // Then
         assertOnIsSent()
@@ -99,27 +88,9 @@ class HeatingChangeIntegrationTest(
         // Given
         val areaId = givenAreaWithSmarther(current = "20.0", target = "19")
         netatmoClientAsserter.givenSetStatusResponse(aJsonNode())
-        val warmProfileId = given()
-            .contentType(ContentType.JSON)
-            .authenticated()
-            .body("""{"name": "Comfort", "defaultTemperature": 22, "intervals": []}""")
-            .`when`()
-            .post("/heating/profiles")
-            .then()
-            .statusCode(201)
-            .extract()
-            .`as`(HeatingProfileResponse::class.java)
-            .id
 
         // When
-        given()
-            .contentType(ContentType.JSON)
-            .authenticated()
-            .body("""{"profileId": "$warmProfileId"}""")
-            .`when`()
-            .put("/areas/$areaId/heating-profile")
-            .then()
-            .statusCode(204)
+        assignProfileWithTarget(areaId, "22")
 
         // Then
         assertOnIsSent()
@@ -128,9 +99,9 @@ class HeatingChangeIntegrationTest(
     private fun givenAreaWithSmarther(current: String, target: String): UUID {
         val area = anArea()
         areasRepository.save(area)
-        temperatureSettingsRepository.createSetting(
-            anAreaTemperatureSetting(areaId = area.uuid, defaultTemperature = Temperature.of(target))
-        )
+        val profile = aHeatingProfile(defaultTemperature = Temperature.of(target))
+        heatingProfilesRepository.create(profile).shouldBeRight()
+        areaHeatingProfilesRepository.assign(area.uuid, profile.uuid).shouldBeRight()
         val meterData = aSensorProviderData(model = DeviceModel("switchbot/Meter"))
         val meterId = randomGenerator.uuid()
         devicesRepository.create(meterId, meterData).shouldBeRight()
@@ -146,15 +117,17 @@ class HeatingChangeIntegrationTest(
         return area.uuid
     }
 
-    private fun replaceTarget(areaId: UUID, target: String) {
+    private fun assignProfileWithTarget(areaId: UUID, target: String) {
+        val profile = aHeatingProfile(defaultTemperature = Temperature.of(target))
+        heatingProfilesRepository.create(profile).shouldBeRight()
         given()
             .contentType(ContentType.JSON)
             .authenticated()
-            .body("""{ "defaultTemperature": $target, "intervals": [] }""")
+            .body("""{"profileId": "${profile.uuid}"}""")
             .`when`()
-            .put("/areas/$areaId/heating-schedule")
+            .put("/areas/$areaId/heating-profile")
             .then()
-            .statusCode(200)
+            .statusCode(204)
     }
 
     private fun assertOnIsSent() = runBlocking {

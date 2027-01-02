@@ -17,19 +17,18 @@ import org.agrfesta.sh.api.core.application.readmodels.commons.FieldFailure
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldResult
 import org.agrfesta.sh.api.core.application.readmodels.commons.FieldSuccess
 import org.agrfesta.sh.api.core.application.readmodels.home.HomeDashboardView
-import org.agrfesta.sh.api.core.application.usecases.heating.aScheduleFinderWithoutProfiles
+import org.agrfesta.sh.api.core.application.usecases.heating.AreaHeatingScheduleFinder
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.domain.aDevicePrototype
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
 import org.agrfesta.sh.api.utils.FakeAlertsRepository
-import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.agrfesta.sh.api.utils.FakeHeaterStatesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
 import org.agrfesta.sh.api.utils.FakeSensorsCurrentReadingsRepository
-import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aRandomUniqueString
 import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
@@ -50,7 +49,7 @@ class GetHomeDashboardHeaterOnTest {
         FakeHeatingSettingsRepository(),
         areasWithDevicesRepository,
         FakeSensorsCurrentReadingsRepository(),
-        aScheduleFinderWithoutProfiles(FakeTemperatureSettingsRepository(FakeAreasRepository())),
+        AreaHeatingScheduleFinder(FakeAreaHeatingProfilesRepository()),
         timeProvider,
         FakeAlertsRepository(),
         DeviceModelCatalog(

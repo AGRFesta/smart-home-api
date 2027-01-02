@@ -2,17 +2,17 @@
 
 ## Overview
 
-An area's heating schedule (`AreaTemperatureSetting`) holds one **default temperature** and a set of
-**intervals** (`TemperatureInterval`). Each interval has a start time, an end time, a temperature and
-the **days of the week** on which it starts. The target temperature of an area at a given moment is
-the temperature of the interval active at that moment of the week, otherwise the default temperature.
+A heating schedule holds one **default temperature** and a set of **intervals** (`TemperatureInterval`).
+Each interval has a start time, an end time, a temperature and the **days of the week** on which it
+starts. The target temperature at a given moment is the temperature of the interval active at that
+moment of the week, otherwise the default temperature.
 
-An area that follows a heating profile uses the schedule of the profile in place of its own.
-[`HEATING_PROFILE.md`](HEATING_PROFILE.md) owns that rule.
+A schedule belongs to a heating profile, and an area uses the schedule of the profile it follows
+(`AreaTemperatureSetting`). [`HEATING_PROFILE.md`](HEATING_PROFILE.md) owns the profiles.
 
 The heating evaluation and `GET /home` ask for the target at the current day and time.
-[`api/areas.md`](../api/areas.md#put-areasareaidheating-schedule) owns the REST contract of the
-schedule; this file owns the decisions behind the model.
+[`api/heating.md`](../api/heating.md#post-heatingprofiles) owns the REST contract of the schedule; this
+file owns the decisions behind the model.
 
 ---
 
@@ -88,8 +88,8 @@ that value belongs to the device and not to the domain. The limits belong to the
 The constructors of `AreaTemperatureSetting`, `TemperatureInterval` and `HeatingProfile`
 ([HEATING_PROFILE.md](HEATING_PROFILE.md)) apply this rule. The database has
 no constraint on the temperatures: a stored row outside the limits, whatever wrote it, makes every read
-of that schedule return a repository error, the heating evaluation included. Replacing or deleting the
-schedule through the API removes such a row.
+of that schedule return a repository error, the heating evaluation included. Updating the profile through
+the API replaces such a row.
 
 ### The days are read in the local time zone of the home
 
@@ -105,9 +105,8 @@ of each interval from Monday to Sunday. The order is the one a person reads a we
 
 ## Persistence
 
-`temperature_interval.days` is a `TEXT[]` of day names, with a `CHECK` that allows only the seven
-names and at least one of them. The column default is the whole week: a row inserted without days
-holds every day.
+`heating_profile_interval.days` is a `TEXT[]` of day names, with a `CHECK` that allows only the seven
+names and at least one of them.
 
 The alternative storages were a bitmask and a child table of days. The array was chosen because a
 reader of the table sees the day names directly, and one row still holds one interval.

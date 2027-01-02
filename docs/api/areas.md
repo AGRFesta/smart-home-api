@@ -439,9 +439,9 @@ Actuator unassigned successfully. No response body.
 
 ## GET /areas/{areaId}/heating-schedule
 
-Returns the heating schedule that the given area uses. For an area that follows a
-[heating profile](#put-areasareaidheating-profile) it is the schedule of the profile, otherwise the
-area's own schedule. If the area has neither, returns a default empty structure.
+Returns the heating schedule that the given area uses: the one of the
+[heating profile](#put-areasareaidheating-profile) it follows. If the area follows no profile, returns a
+default empty structure.
 
 ### Authentication
 
@@ -453,7 +453,7 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 |-----------|--------|----------------------|
 | `areaId`  | `UUID` | The target area's id |
 
-### Response: `200 OK` — schedule exists
+### Response: `200 OK` — the area follows a profile
 
 `intervals` are always sorted by their first day of the week, then by `startTime` ascending. The
 `days` of each interval are listed from `MONDAY` to `SUNDAY`.
@@ -472,7 +472,10 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 }
 ```
 
-### Response: `200 OK` — no schedule configured
+### Response: `200 OK` — the area follows no profile
+
+The heating evaluation does not apply this default: an area without a profile has no target temperature
+and does not require heating.
 
 ```json
 {
@@ -497,206 +500,10 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 
 | Status | Condition                                                       |
 |--------|-----------------------------------------------------------------|
-| `200`  | Schedule returned (or default empty structure if none exists)   |
+| `200`  | Schedule returned, or default empty structure without a profile |
 | `401`  | Missing, empty, or invalid Bearer token                         |
 | `404`  | Area not found                                                  |
 | `500`  | Persistence failure                                             |
-
----
-
-## PUT /areas/{areaId}/heating-schedule
-
-Creates or entirely replaces the own heating schedule of the given area. A successful call requests a
-[heating evaluation](heating.md#evaluation-after-a-change).
-
-While the area follows a [heating profile](#put-areasareaidheating-profile), the saved schedule has no
-effect, and `GET` keeps returning the schedule of the profile. The saved schedule takes effect when the
-profile is removed from the area.
-
-### Authentication
-
-Bearer token required. Returns `401 Unauthorized` if the token is missing or invalid.
-
-### Path Parameters
-
-| Parameter | Type   | Description          |
-|-----------|--------|----------------------|
-| `areaId`  | `UUID` | The target area's id |
-
-### Request Body
-
-```json
-{
-  "defaultTemperature": 19.0,
-  "intervals": [
-    {
-      "temperature": 21.0,
-      "startTime": "07:00",
-      "endTime": "09:00",
-      "days": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
-    },
-    {
-      "temperature": 21.0,
-      "startTime": "08:30",
-      "endTime": "11:00",
-      "days": ["SATURDAY", "SUNDAY"]
-    }
-  ]
-}
-```
-
-| Field                     | Type       | Notes                                                                                                           |
-|---------------------------|------------|-----------------------------------------------------------------------------------------------------------------|
-| `defaultTemperature`      | `number`   | Celsius, from 5 to 30 included; used every day when no interval is active                                       |
-| `intervals`               | `array`    | May be empty                                                                                                    |
-| `intervals[].temperature` | `number`   | Celsius, from 5 to 30 included                                                                                  |
-| `intervals[].startTime`   | `string`   | `HH:mm` format; included                                                                                        |
-| `intervals[].endTime`     | `string`   | `HH:mm` format; excluded; may cross midnight; must not equal `startTime`                                        |
-| `intervals[].days`        | `string[]` | Required; at least one of `MONDAY` … `SUNDAY`, in any case and with any surrounding spaces; repeats are ignored |
-
-Every temperature is rounded to two decimals before the check on its limits, so `30.004` is accepted
-and saved as `30`.
-
-An interval is active only on the days it declares, in the local time zone of the home. It belongs
-to the day it starts on: when `endTime` precedes `startTime` it continues into the morning after,
-and an `endTime` of `00:00` ends it at midnight. Two intervals must not be active at the same moment
-of the week, including across midnight and from Sunday into Monday. An interval that holds every day
-lists all seven days.
-
-### Response: `200 OK`
-
-Returns the saved schedule, ordered as `GET` orders it: `intervals` by their first day of the week,
-then by `startTime`; the `days` of each interval from `MONDAY` to `SUNDAY`, each once.
-
-```json
-{
-  "defaultTemperature": 19.0,
-  "intervals": [
-    {
-      "temperature": 21.0,
-      "startTime": "07:00",
-      "endTime": "09:00",
-      "days": ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY"]
-    },
-    {
-      "temperature": 21.0,
-      "startTime": "08:30",
-      "endTime": "11:00",
-      "days": ["SATURDAY", "SUNDAY"]
-    }
-  ]
-}
-```
-
-| Field                       | Type       | Notes                              |
-|-----------------------------|------------|------------------------------------|
-| `defaultTemperature`        | `number`   | Celsius                            |
-| `intervals[].temperature`   | `number`   | Celsius                            |
-| `intervals[].startTime`     | `string`   | `HH:mm`                            |
-| `intervals[].endTime`       | `string`   | `HH:mm`                            |
-| `intervals[].days`          | `string[]` | From `MONDAY` to `SUNDAY`          |
-
-### Response: `400 Bad Request` — invalid temperature or interval
-
-The request returns `400` when at least one of these conditions holds:
-
-- `defaultTemperature` or an `intervals[].temperature` is outside 5 to 30;
-- an interval has no `days`, or its `days` is empty;
-- the `days` of an interval contain `null` or a name that is not a day;
-- a `startTime` or an `endTime` is not in `HH:mm` format;
-- the `endTime` of an interval is equal to its `startTime`.
-
-The schedule stays unchanged. These errors are reported before overlapping intervals and before a
-missing area.
-
-```json
-{ "message": "Invalid schedule temperature 200, expected from 5 to 30 °C" }
-```
-
-```json
-{ "message": "Invalid day 'FUNDAY', expected one of [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]" }
-```
-
-```json
-{ "message": "An interval starts and ends at the same time." }
-```
-
-### Response: `422 Unprocessable Entity` — overlapping intervals
-
-```json
-{
-  "type": "about:blank",
-  "title": "Overlapping Intervals",
-  "status": 422,
-  "detail": "The provided heating intervals overlap."
-}
-```
-
-### Response: `404 Not Found` — area does not exist
-
-```json
-{ "message": "Area with id '<areaId>' is missing!" }
-```
-
-### Response: `500 Internal Server Error`
-
-```json
-{ "message": "Internal server error while saving heating schedule." }
-```
-
-### HTTP Status Codes
-
-| Status | Condition                                         |
-|--------|---------------------------------------------------|
-| `200`  | Schedule saved; body contains the updated resource |
-| `400`  | A temperature is outside 5 to 30, or an interval has missing, empty or invalid `days`, an invalid time, or the same start and end time |
-| `401`  | Missing, empty, or invalid Bearer token           |
-| `404`  | Area not found                                    |
-| `422`  | Two intervals are active at the same moment of the week |
-| `500`  | Persistence failure                               |
-
----
-
-## DELETE /areas/{areaId}/heating-schedule
-
-Deletes the own heating schedule of the given area. A successful call requests a
-[heating evaluation](heating.md#evaluation-after-a-change). A [heating profile](#put-areasareaidheating-profile)
-that the area follows stays in effect.
-
-### Authentication
-
-Bearer token required. Returns `401 Unauthorized` if the token is missing or invalid.
-
-### Path Parameters
-
-| Parameter | Type   | Description          |
-|-----------|--------|----------------------|
-| `areaId`  | `UUID` | The target area's id |
-
-### Response: `204 No Content`
-
-Schedule deleted successfully. No response body.
-
-### Response: `404 Not Found` — area does not exist
-
-```json
-{ "message": "Area with id '<areaId>' is missing!" }
-```
-
-### Response: `500 Internal Server Error`
-
-```json
-{ "message": "Internal server error while deleting heating schedule." }
-```
-
-### HTTP Status Codes
-
-| Status | Condition                               |
-|--------|-----------------------------------------|
-| `204`  | Schedule deleted successfully           |
-| `401`  | Missing, empty, or invalid Bearer token |
-| `404`  | Area not found                          |
-| `500`  | Persistence failure                     |
 
 ---
 
@@ -753,8 +560,7 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 ## PUT /areas/{areaId}/heating-profile
 
 Makes the given area follow a heating profile, in place of the profile it follows, if any. The schedule
-of the profile then decides the target temperature of the area. The area's own heating schedule stays
-saved and has no effect until the profile is removed. Several areas can follow the same profile.
+of the profile then decides the target temperature of the area. Several areas can follow the same profile.
 
 A successful call requests a [heating evaluation](heating.md#evaluation-after-a-change) and sends an
 update to the clients of [`GET /home/stream`](home.md#get-homestream). An area without a heater can
@@ -834,8 +640,8 @@ Returned when the `Content-Type` is not `application/json`.
 
 ## DELETE /areas/{areaId}/heating-profile
 
-Makes the given area follow no heating profile. The area then uses its own heating schedule; without
-one, it has no target temperature. The profile itself is not deleted.
+Makes the given area follow no heating profile. The area then has no target temperature and does not
+require heating. The profile itself is not deleted.
 
 A successful call requests a [heating evaluation](heating.md#evaluation-after-a-change) and sends an
 update to the clients of [`GET /home/stream`](home.md#get-homestream).
@@ -878,14 +684,6 @@ The area follows no profile, whether or not it followed one before. No response 
 ---
 
 # Design notes
-
-**`PUT /areas/{areaId}/heating-schedule` returns `400` for an out-of-range temperature or an interval
-with the same start and end time, and `422` for overlapping intervals.** The two codes separate two
-kinds of error. A `400` means that one value or one interval is invalid by itself, whatever the rest of
-the request contains: a temperature outside the limits, no day, a malformed time, a start equal to its
-end. A `422` means that every value is valid by itself, but the set of intervals breaks a rule of the
-schedule. The decisions behind the temperature limits and the rule on start and end time are in
-[HEATING_SCHEDULE.md](../domain/HEATING_SCHEDULE.md).
 
 **The decisions on the profile an area follows** are in
 [HEATING_PROFILE.md](../domain/HEATING_PROFILE.md).

@@ -8,7 +8,6 @@ import io.mockk.mockk
 import org.agrfesta.sh.api.core.application.ports.outbounds.TimeProvider
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasWithDevicesRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.ProviderDevicesFactory
-import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
@@ -18,11 +17,8 @@ import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
 import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
-import org.agrfesta.sh.api.utils.FakeAreasRepository
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
-import org.agrfesta.sh.api.utils.FakeHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
-import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek.FRIDAY
@@ -45,11 +41,7 @@ class EvaluateHeatingStateScheduleTest {
         every { provider } returns Provider.SWITCHBOT
     }
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
-    private val areasRepository = FakeAreasRepository()
-    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(areasRepository)
-    private val heatingProfilesRepository = FakeHeatingProfilesRepository()
-    private val areaHeatingProfilesRepository =
-        FakeAreaHeatingProfilesRepository(areasRepository, heatingProfilesRepository)
+    private val areaHeatingProfilesRepository = FakeAreaHeatingProfilesRepository()
     private val heatingSettings = FakeHeatingSettingsRepository()
     private val timeProvider: TimeProvider = mockk()
     private val heater = FakeHeater(status = ActuatorStatus.OFF)
@@ -57,7 +49,7 @@ class EvaluateHeatingStateScheduleTest {
     private val sut = EvaluateHeatingStateService(
         RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
         areasWithDevicesRepository,
-        AreaHeatingScheduleFinder(areaHeatingProfilesRepository, temperatureSettingsRepository),
+        AreaHeatingScheduleFinder(areaHeatingProfilesRepository),
         heatingSettings,
         timeProvider,
         HeatingActuationLock(),
@@ -66,6 +58,21 @@ class EvaluateHeatingStateScheduleTest {
 
     init {
         heatingSettings.givenEnabled(true)
+    }
+
+    @Test
+    fun `execute() turns OFF the heater of a cold area that follows no profile`() {
+        // Given
+        givenAHeatableArea(current = Temperature.of("5"))
+        every { timeProvider.currentLocalDateTime() } returns LocalDateTime.of(2026, 12, 7, 8, 0)
+
+        // When
+        sut.execute()
+
+        // Then
+        withClue("an area without a profile should have no target, so its heater should receive OFF even at 5 °C") {
+            heater.commands shouldBe listOf(HeaterCommandSent.OFF)
+        }
     }
 
     @Test
@@ -78,8 +85,9 @@ class EvaluateHeatingStateScheduleTest {
             endTime = LocalTime.of(9, 0),
             days = setOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY)
         )
-        temperatureSettingsRepository.givenSetting(
-            AreaTemperatureSetting(areaId, Temperature.of("21"), setOf(workingDaysInterval))
+        areaHeatingProfilesRepository.givenFollows(
+            areaId,
+            aHeatingProfile(defaultTemperature = Temperature.of("21"), intervals = setOf(workingDaysInterval))
         )
         every { timeProvider.currentLocalDateTime() } returns LocalDateTime.of(2026, 12, 5, 8, 0)
 
@@ -108,8 +116,7 @@ class EvaluateHeatingStateScheduleTest {
                 )
             )
         )
-        heatingProfilesRepository.givenProfile(work)
-        areaHeatingProfilesRepository.givenFollows(areaId, work.uuid)
+        areaHeatingProfilesRepository.givenFollows(areaId, work)
         val mondayAtEight = LocalDateTime.of(2026, 12, 7, 8, 0)
         val mondayAtTen = LocalDateTime.of(2026, 12, 7, 10, 0)
         every { timeProvider.currentLocalDateTime() } returnsMany listOf(mondayAtEight, mondayAtTen)

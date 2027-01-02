@@ -16,13 +16,10 @@ import org.agrfesta.sh.api.controllers.authenticated
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.ActuatorsAssignmentsRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.areas.AreasRepository
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.DevicesRepository
-import org.agrfesta.sh.api.core.application.ports.outbounds.settings.TemperatureSettingsRepository
-import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.DeviceModel
 import org.agrfesta.sh.api.core.domain.devices.Provider
 import org.agrfesta.sh.api.domain.anActuatorProviderData
 import org.agrfesta.sh.api.domain.anArea
-import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.util.UUID
@@ -30,16 +27,12 @@ import java.util.UUID
 class AreaHeatingProfileIntegrationTest(
     private val areasRepository: AreasRepository,
     private val devicesRepository: DevicesRepository,
-    private val actuatorsAssignmentsRepository: ActuatorsAssignmentsRepository,
-    private val temperatureSettingsRepository: TemperatureSettingsRepository
+    private val actuatorsAssignmentsRepository: ActuatorsAssignmentsRepository
 ) : AbstractIntegrationTest() {
 
-    @Test fun `assignHeatingProfile() makes the area use the schedule of the profile in place of its own`() {
+    @Test fun `assignHeatingProfile() makes the area use the schedule of the profile`() {
         // Given
         val areaId = givenAreaWithHeater()
-        temperatureSettingsRepository.createSetting(
-            anAreaTemperatureSetting(areaId = areaId, defaultTemperature = Temperature.of("19"))
-        ).shouldBeRight()
         val frostProtectionId = createProfile(name = "Antigelo", defaultTemperature = "7")
 
         // When
@@ -59,7 +52,7 @@ class AreaHeatingProfileIntegrationTest(
         }
     }
 
-    @Test fun `removeHeatingProfile() leaves an area without its own schedule with no profile and no target`() {
+    @Test fun `removeHeatingProfile() leaves the area with no profile and no target`() {
         // Given
         val areaId = givenAreaWithHeater()
         assignProfile(areaId, createProfile(name = "Antigelo", defaultTemperature = "7"))

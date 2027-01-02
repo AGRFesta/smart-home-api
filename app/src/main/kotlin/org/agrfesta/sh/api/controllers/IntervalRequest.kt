@@ -11,11 +11,6 @@ import java.time.format.DateTimeParseException
 
 private val timeFormatter = DateTimeFormatter.ofPattern(INTERVAL_TIME_FORMAT)
 
-data class HeatingScheduleRequest(
-    val defaultTemperature: BigDecimal,
-    val intervals: List<IntervalRequest>
-)
-
 data class IntervalRequest(
     val temperature: BigDecimal,
     val startTime: String,

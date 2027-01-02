@@ -16,8 +16,6 @@ data class AreaNotFound(
 ) : AreaFetchFailure,
     AreaDeletionFailure,
     AreaUpdateFailure,
-    TemperatureSettingCreationFailure,
-    TemperatureSettingDeletionFailure,
     TemperatureSettingRetrievalFailure,
     HeatingProfileAssignmentFailure,
     HeatingProfileRemovalFailure,

@@ -18,8 +18,6 @@ import org.agrfesta.sh.api.persistence.jdbc.repositories.NotificationsJdbcReposi
 import org.agrfesta.sh.api.persistence.jdbc.repositories.PropertyJdbcRepository
 import org.agrfesta.sh.api.persistence.jdbc.repositories.SensorsAssignmentsJdbcRepository
 import org.agrfesta.sh.api.persistence.jdbc.repositories.SensorsHistoryDataJdbcRepository
-import org.agrfesta.sh.api.persistence.jdbc.repositories.TemperatureIntervalRepository
-import org.agrfesta.sh.api.persistence.jdbc.repositories.TemperatureSettingRepository
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase
 import org.springframework.boot.jdbc.test.autoconfigure.JdbcTest
 import org.springframework.context.annotation.Import
@@ -37,7 +35,6 @@ import org.springframework.test.context.junit.jupiter.SpringExtensionConfig
     NotificationsJdbcAdapter::class,
     SensorsAssignmentsJdbcAdapter::class,
     ActuatorsAssignmentsJdbcAdapter::class,
-    TemperatureSettingsJdbcAdapter::class,
     HeatingProfilesJdbcAdapter::class,
     AreaHeatingProfilesJdbcAdapter::class,
     HeaterStatesJdbcAdapter::class,
@@ -53,8 +50,6 @@ import org.springframework.test.context.junit.jupiter.SpringExtensionConfig
     DeviceViewJdbcRepository::class,
     SensorsAssignmentsJdbcRepository::class,
     ActuatorsAssignmentsJdbcRepository::class,
-    TemperatureSettingRepository::class,
-    TemperatureIntervalRepository::class,
     HeatingProfilesJdbcRepository::class,
     AreaHeatingProfilesJdbcRepository::class,
     HeaterStatesJdbcRepository::class,
@@ -74,8 +69,6 @@ abstract class AbstractJdbcAdapterTest {
     @MockkSpyBean protected lateinit var notificationsRepo: NotificationsJdbcRepository
     @MockkSpyBean protected lateinit var sensorsAssignmentsRepo: SensorsAssignmentsJdbcRepository
     @MockkSpyBean protected lateinit var actuatorsAssignmentsRepo: ActuatorsAssignmentsJdbcRepository
-    @MockkSpyBean protected lateinit var tempSettingsRepo: TemperatureSettingRepository
-    @MockkSpyBean protected lateinit var tempIntervalsRepo: TemperatureIntervalRepository
     @MockkSpyBean protected lateinit var heatingProfilesRepo: HeatingProfilesJdbcRepository
     @MockkSpyBean protected lateinit var areaHeatingProfilesRepo: AreaHeatingProfilesJdbcRepository
     @MockkSpyBean protected lateinit var heaterStatesRepo: HeaterStatesJdbcRepository

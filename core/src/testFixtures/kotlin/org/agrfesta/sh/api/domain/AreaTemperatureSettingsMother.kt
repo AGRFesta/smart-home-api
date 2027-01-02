@@ -2,8 +2,6 @@ package org.agrfesta.sh.api.domain
 
 import java.time.DayOfWeek
 import java.time.LocalTime
-import java.util.*
-import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.areas.TemperatureInterval
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.test.mothers.aDailyTime
@@ -30,9 +28,3 @@ fun aTemperatureInterval(
 }
 
 private fun LocalTime.differentFrom(other: LocalTime?): LocalTime = if (this == other) plusMinutes(1) else this
-
-fun anAreaTemperatureSetting(
-    areaId: UUID = UUID.randomUUID(),
-    defaultTemperature: Temperature = aScheduleTemperature(),
-    temperatureSchedule: Set<TemperatureInterval> = emptySet()
-) = AreaTemperatureSetting(areaId, defaultTemperature, temperatureSchedule)

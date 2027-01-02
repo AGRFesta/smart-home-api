@@ -61,7 +61,7 @@ richest and most protected domain logic.
 
 - `core/domain/heating/`: `HeatingDecision`, `HeaterCommand`, `HeatableAreaSnapshot`,
   `HeatingEvaluationReport`, `HeatingProfile`
-- `EvaluateHeatingStateService`, per-area heating schedules (CRUD + evaluation)
+- `EvaluateHeatingStateService`, heating profiles (CRUD, and the profile that each area follows)
 - It is the only place where the system **decides** rather than records or reports: it takes
   immutable snapshots (sensor readings + schedule + heater status) and produces commands towards
   the actuators.

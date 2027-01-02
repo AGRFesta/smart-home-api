@@ -13,7 +13,7 @@ data class HeatingScheduleView(
         /**
          * Builds the view from domain intervals, sorting them by their first day of the week and then by
          * [TemperatureInterval.startTime], each with its days in week order — the ordering contract of
-         * `GET`/`PUT /areas/{areaId}/heating-schedule`.
+         * `GET /areas/{areaId}/heating-schedule` and of the heating profiles.
          *
          * This factory is the single point applying that contract: build the view through it,
          * not via the primary constructor, whenever intervals come from an unordered source.

@@ -46,7 +46,7 @@ Bearer token required. Returns `401 Unauthorized` if the token is missing or inv
 | `areas[].name` | `string` | Area display name |
 | `areas[].measurements.heating` | `HeatingMeasurements` | Always present |
 | `areas[].measurements.heating.currentTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places; `null` if no reading available |
-| `areas[].measurements.heating.targetTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places. `null` if no heater is assigned to the area. Otherwise the target that the area's heating schedule gives for the current day and time in the local time zone of the home, whatever the value of `heating.enabled`: the temperature of the schedule interval active at that moment of the week, otherwise the default temperature of the schedule. The schedule is the one of the [heating profile](areas.md#put-areasareaidheating-profile) that the area follows, otherwise the area's own; `null` if the area has neither |
+| `areas[].measurements.heating.targetTemperature` | `FieldResult<number \| null>` | Celsius, 2 decimal places. `null` if no heater is assigned to the area. Otherwise the target that the area's heating schedule gives for the current day and time in the local time zone of the home, whatever the value of `heating.enabled`: the temperature of the schedule interval active at that moment of the week, otherwise the default temperature of the schedule. The schedule is the one of the [heating profile](areas.md#put-areasareaidheating-profile) that the area follows; `null` if the area follows none |
 | `areas[].measurements.heating.heaterOn` | `FieldResult<boolean \| null>` | Whether at least one heater of the area is on: the last command it executed is ON. `null` if no heater is assigned to the area. A field failure if no heater of the area is on and the state of at least one is unknown, because it has never executed a command, or if the states cannot be read. The state is not read from the device: see [Whether a heater is on](../domain/DEVICES.md#whether-a-heater-is-on) |
 | `areas[].measurements.humidity` | `HumidityMeasurements` | Always present |
 | `areas[].measurements.humidity.relative` | `FieldResult<number \| null>` | Relative humidity %; `null` if no reading available |
@@ -93,7 +93,7 @@ body is a `HomeDashboardResponse` (identical schema to `GET /home`).
 1. **Initial event** — sent immediately on connection, carrying the current dashboard. The client does not wait
    for the first change.
 2. **Update events** — one full payload is pushed after every completed device-polling cycle and immediately
-   after any heating configuration change (target temperature, heating schedule, heating profile of an area,
+   after any heating configuration change (heating profile of an area,
    content of a heating profile, heating enabled flag) and after every ON or OFF command that a heater executes.
 3. **Keep-alive** — a comment-only line (`: ping`) is emitted periodically so idle connections are not closed by
    proxies or load balancers. Clients ignore comment lines automatically.

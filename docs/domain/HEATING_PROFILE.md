@@ -4,7 +4,8 @@
 
 A **heating profile** (`HeatingProfile`) is a heating schedule with a name: one default temperature and
 a set of weekly intervals. An area can **follow** one profile: the schedule of the profile then decides
-the target temperature of the area. A profile that no area follows has no effect on the heating.
+the target temperature of the area. An area that follows no profile has no target temperature. A profile
+that no area follows has no effect on the heating.
 
 [`HEATING_SCHEDULE.md`](HEATING_SCHEDULE.md) owns the rules of the schedule: the days, the overlaps and
 the limits of the temperatures. [`api/heating.md`](../api/heating.md#post-heatingprofiles) owns the REST
@@ -15,11 +16,6 @@ follow it.
 ---
 
 ## Decisions
-
-### A profile follows the same rules as the schedule of an area
-
-A profile reuses `TemperatureInterval`, the overlap check and the temperature limits. A second set of
-rules would let a profile hold a schedule that an area rejects.
 
 ### The name is unique, ignoring case
 
@@ -59,22 +55,30 @@ heating of those areas as a side effect. Deleting the last area that follows a p
 A deletion requests no heating evaluation and sends no update to the dashboard, because no area uses the
 deleted profile.
 
-### The profile prevails over the area's own schedule
+### The profile is the only source of the target
 
-An area that follows a profile uses only the schedule of the profile, default temperature included. Its
-own schedule stays stored, so removing the profile brings it back into use. An area with neither has no
-target. `AreaHeatingScheduleFinder` applies this rule for the heating evaluation, for `GET /home` and for
-`GET /areas/{areaId}/heating-schedule`, so the three use the same schedule.
+An area has no schedule outside the profile it follows. The alternative, a schedule that belongs to one
+area, was rejected: it would be a second source of the same target temperature. An area that needs a
+schedule of its own follows a profile that no other area follows.
 
-An area with neither is the exception: `GET /areas/{areaId}/heating-schedule` returns a
+`AreaHeatingScheduleFinder` reads the schedule for the heating evaluation, for `GET /home` and for
+`GET /areas/{areaId}/heating-schedule`, so the three use the same one.
+
+### An area without a profile does not require heating
+
+The heaters that serve only areas without a profile receive OFF at every evaluation, also when the home
+is close to freezing. Frost protection needs a profile with a low default temperature, which the area
+follows.
+
+`GET /areas/{areaId}/heating-schedule` returns for such an area a
 [default structure](../api/areas.md#get-areasareaidheating-schedule) that the heating evaluation does not
 apply.
 
-### An unreadable profile never falls back to the own schedule
+### An unreadable profile is an error, not a missing one
 
 When the profile of an area cannot be read, the read of its schedule returns an error. The alternative,
-to use the own schedule, was rejected: the area would heat to a target that the person replaced, and
-nothing would show the problem.
+to treat the area as one without a profile, was rejected: `GET /home` would show an area with no target,
+and nothing would show the problem.
 
 ---
 
@@ -100,7 +104,7 @@ starts after the save, so it reads the new version.
 A read during a deletion can return the deleted profile without its intervals, in the list or as the profile
 of an area. The read of the profile of an area first takes the id of the profile. When the area then stops
 following that profile, and the profile is deleted before it is read, the area appears to follow no profile,
-and the evaluation uses its own schedule. The evaluation that the change of the area requests starts after
+and the evaluation sees no target for it. The evaluation that the change of the area requests starts after
 the change, so it reads the current profile.
 
 The database has no constraint on the temperatures or on equal start and end times. One stored profile

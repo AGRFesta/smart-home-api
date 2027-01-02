@@ -3,63 +3,43 @@ package org.agrfesta.sh.api.core.application.usecases.heating
 import io.kotest.assertions.arrow.core.shouldBeLeft
 import io.kotest.assertions.arrow.core.shouldBeRight
 import io.kotest.assertions.withClue
-import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.agrfesta.sh.api.core.application.readmodels.areas.HeatingScheduleView
-import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.failures.AreaNotFound
 import org.agrfesta.sh.api.core.domain.failures.HeatingScheduleRetrievalStorageFailure
 import org.agrfesta.sh.api.domain.aHeatingProfile
-import org.agrfesta.sh.api.domain.aScheduleTemperature
 import org.agrfesta.sh.api.domain.aTemperatureInterval
 import org.agrfesta.sh.api.domain.anArea
-import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeAreasRepository
-import org.agrfesta.sh.api.utils.FakeHeatingProfilesRepository
-import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek.FRIDAY
 import java.time.DayOfWeek.MONDAY
 import java.time.DayOfWeek.SUNDAY
 import java.time.LocalTime
-import java.util.*
+import java.util.UUID
 
 class GetHeatingScheduleServiceTest {
 
     private val areasRepository = FakeAreasRepository()
-    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(areasRepository)
-    private val heatingProfilesRepository = FakeHeatingProfilesRepository()
-    private val areaHeatingProfilesRepository =
-        FakeAreaHeatingProfilesRepository(areasRepository, heatingProfilesRepository)
+    private val areaHeatingProfilesRepository = FakeAreaHeatingProfilesRepository(areasRepository)
 
     private val sut = GetHeatingScheduleService(
         areasRepository,
-        AreaHeatingScheduleFinder(areaHeatingProfilesRepository, temperatureSettingsRepository)
+        AreaHeatingScheduleFinder(areaHeatingProfilesRepository)
     )
 
     @Test
     fun `execute() returns AreaNotFound when area does not exist`() {
         val areaId = UUID.randomUUID()
-        temperatureSettingsRepository.givenReadFails()
+        areaHeatingProfilesRepository.givenReadFails()
 
-        withClue("a missing area should be reported without reading the setting, whose read fails") {
+        withClue("a missing area should be reported without reading its profile, whose read fails") {
             sut.execute(areaId)
                 .shouldBeLeft()
                 .shouldBe(AreaNotFound(areaId))
         }
-    }
-
-    @Test
-    fun `execute() returns HeatingScheduleRetrievalStorageFailure when findAreaSetting fails`() {
-        val areaId = UUID.randomUUID()
-        areasRepository.givenArea(anArea(uuid = areaId))
-        temperatureSettingsRepository.givenReadFails()
-
-        sut.execute(areaId)
-            .shouldBeLeft()
-            .shouldBe(HeatingScheduleRetrievalStorageFailure)
     }
 
     @Test
@@ -90,7 +70,7 @@ class GetHeatingScheduleServiceTest {
     }
 
     @Test
-    fun `execute() returns null when area exists but has no schedule`() {
+    fun `execute() returns null when the area follows no profile`() {
         val areaId = UUID.randomUUID()
         areasRepository.givenArea(anArea(uuid = areaId))
 
@@ -98,64 +78,57 @@ class GetHeatingScheduleServiceTest {
     }
 
     @Test
-    fun `execute() returns HeatingScheduleView with correct data when schedule exists`() {
-        val areaId = UUID.randomUUID()
-        val defaultTemperature = aScheduleTemperature()
-        val interval1 = aTemperatureInterval(startTime = LocalTime.of(8, 0), endTime = LocalTime.of(10, 0))
-        val interval2 = aTemperatureInterval(startTime = LocalTime.of(12, 0), endTime = LocalTime.of(14, 0))
-        areasRepository.givenArea(anArea(uuid = areaId))
-        temperatureSettingsRepository.givenSetting(
-            AreaTemperatureSetting(
-                areaId = areaId,
-                defaultTemperature = defaultTemperature,
-                temperatureSchedule = linkedSetOf(interval1, interval2)
-            )
-        )
-
-        val result = sut.execute(areaId).shouldBeRight()!!
-
-        result.defaultTemperature shouldBe defaultTemperature
-        result.intervals shouldHaveSize 2
-
-        val dto1 = result.intervals[0]
-        dto1.temperature shouldBe interval1.temperature
-        dto1.startTime shouldBe interval1.startTime
-        dto1.endTime shouldBe interval1.endTime
-
-        val dto2 = result.intervals[1]
-        dto2.temperature shouldBe interval2.temperature
-        dto2.startTime shouldBe interval2.startTime
-        dto2.endTime shouldBe interval2.endTime
-    }
-
-    @Test
-    fun `execute() returns the schedule of the followed profile, not the own schedule`() {
+    fun `execute() returns the schedule of the followed profile`() {
         // Given
         val areaId = UUID.randomUUID()
         areasRepository.givenArea(anArea(uuid = areaId))
-        temperatureSettingsRepository.givenSetting(
-            anAreaTemperatureSetting(areaId = areaId, defaultTemperature = Temperature.of("20"))
-        )
         val mondayMorning = aTemperatureInterval(
             temperature = Temperature.of("21"),
             startTime = LocalTime.of(7, 0),
             endTime = LocalTime.of(9, 0),
             days = setOf(MONDAY)
         )
-        val work = aHeatingProfile(
-            name = "Lavoro",
-            defaultTemperature = Temperature.of("18"),
-            intervals = setOf(mondayMorning)
+        val mondayEvening = aTemperatureInterval(
+            temperature = Temperature.of("20"),
+            startTime = LocalTime.of(18, 0),
+            endTime = LocalTime.of(22, 0),
+            days = setOf(MONDAY)
         )
-        heatingProfilesRepository.givenProfile(work)
-        areaHeatingProfilesRepository.givenFollows(areaId, work.uuid)
+        areaHeatingProfilesRepository.givenFollows(
+            areaId,
+            aHeatingProfile(
+                name = "Lavoro",
+                defaultTemperature = Temperature.of("18"),
+                intervals = setOf(mondayMorning, mondayEvening)
+            )
+        )
 
         // When
         val result = sut.execute(areaId)
 
         // Then
         withClue("the schedule should be the one of the profile") {
-            result.shouldBeRight() shouldBe HeatingScheduleView.from(Temperature.of("18"), listOf(mondayMorning))
+            result.shouldBeRight() shouldBe
+                HeatingScheduleView.from(Temperature.of("18"), listOf(mondayMorning, mondayEvening))
+        }
+    }
+
+    @Test
+    fun `execute() returns a schedule without intervals when the followed profile has none`() {
+        // Given
+        val areaId = UUID.randomUUID()
+        areasRepository.givenArea(anArea(uuid = areaId))
+        areaHeatingProfilesRepository.givenFollows(
+            areaId,
+            aHeatingProfile(defaultTemperature = Temperature.of("7"), intervals = emptySet())
+        )
+
+        // When
+        val result = sut.execute(areaId)
+
+        // Then
+        withClue("the schedule should hold only the default temperature of the profile") {
+            result.shouldBeRight() shouldBe HeatingScheduleView(Temperature.of("7"), emptyList())
         }
     }
 
@@ -165,9 +138,7 @@ class GetHeatingScheduleServiceTest {
         val areaId = UUID.randomUUID()
         val interval = aTemperatureInterval(days = linkedSetOf(FRIDAY, MONDAY))
         areasRepository.givenArea(anArea(uuid = areaId))
-        temperatureSettingsRepository.givenSetting(
-            AreaTemperatureSetting(areaId, aScheduleTemperature(), setOf(interval))
-        )
+        areaHeatingProfilesRepository.givenFollows(areaId, aHeatingProfile(intervals = setOf(interval)))
 
         // When
         val result = sut.execute(areaId).shouldBeRight()!!
@@ -198,12 +169,9 @@ class GetHeatingScheduleServiceTest {
             days = setOf(MONDAY, FRIDAY)
         )
         areasRepository.givenArea(anArea(uuid = areaId))
-        temperatureSettingsRepository.givenSetting(
-            AreaTemperatureSetting(
-                areaId = areaId,
-                defaultTemperature = aScheduleTemperature(),
-                temperatureSchedule = linkedSetOf(sundayMorning, mondayEvening, mondayAndFridayMorning)
-            )
+        areaHeatingProfilesRepository.givenFollows(
+            areaId,
+            aHeatingProfile(intervals = linkedSetOf(sundayMorning, mondayEvening, mondayAndFridayMorning))
         )
 
         // When
@@ -215,24 +183,5 @@ class GetHeatingScheduleServiceTest {
                 mondayAndFridayMorning.startTime, mondayEvening.startTime, sundayMorning.startTime
             )
         }
-    }
-
-    @Test
-    fun `execute() returns HeatingScheduleView with empty intervals when schedule has no intervals`() {
-        val areaId = UUID.randomUUID()
-        val defaultTemperature = aScheduleTemperature()
-        areasRepository.givenArea(anArea(uuid = areaId))
-        temperatureSettingsRepository.givenSetting(
-            AreaTemperatureSetting(
-                areaId = areaId,
-                defaultTemperature = defaultTemperature,
-                temperatureSchedule = emptySet()
-            )
-        )
-
-        val result = sut.execute(areaId).shouldBeRight()!!
-
-        result.defaultTemperature shouldBe defaultTemperature
-        result.intervals shouldHaveSize 0
     }
 }

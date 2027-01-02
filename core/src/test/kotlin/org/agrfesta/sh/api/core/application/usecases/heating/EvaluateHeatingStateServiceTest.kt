@@ -18,7 +18,6 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.devices.Sensor
 import org.agrfesta.sh.api.core.application.ports.outbounds.devices.SharedHeater
 import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingSettingsRepository
 import org.agrfesta.sh.api.core.application.readmodels.areas.AreaWithDevicesView
-import org.agrfesta.sh.api.core.domain.areas.AreaTemperatureSetting
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.ActuatorStatus
 import org.agrfesta.sh.api.core.domain.devices.Device
@@ -33,13 +32,13 @@ import org.agrfesta.sh.api.core.domain.heating.ActuationOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeaterActionOutcome
 import org.agrfesta.sh.api.core.domain.heating.HeaterCommand
 import org.agrfesta.sh.api.core.domain.heating.HeatingEvaluationReport
+import org.agrfesta.sh.api.domain.aHeatingProfile
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
-import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
-import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
@@ -51,7 +50,7 @@ class EvaluateHeatingStateServiceTest {
         every { provider } returns Provider.SWITCHBOT
     }
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
-    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(FakeAreasRepository())
+    private val areaHeatingProfilesRepository = FakeAreaHeatingProfilesRepository()
     private val heatingSettings = FakeHeatingSettingsRepository()
     private val timeProvider: TimeProvider = mockk()
 
@@ -686,7 +685,7 @@ class EvaluateHeatingStateServiceTest {
         EvaluateHeatingStateService(
             RegisteredDeviceDrivers(devicesRepository, listOf(factory)),
             areasWithDevicesRepository,
-            aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
+            AreaHeatingScheduleFinder(areaHeatingProfilesRepository),
             heatingSettings,
             timeProvider,
             HeatingActuationLock(),
@@ -726,7 +725,7 @@ class EvaluateHeatingStateServiceTest {
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns areas.toList().right()
     }
 
-    /** One area with a single sensor reading [current] and a [target] setting, served by [heaterDtos]. */
+    /** One area with a single sensor reading [current] and a profile with the [target], served by [heaterDtos]. */
     private fun anAreaServedBy(heaterDtos: List<Device>, current: Temperature, target: Temperature) = anAreaServedBy(
         heaterDtos,
         listOf(
@@ -741,7 +740,7 @@ class EvaluateHeatingStateServiceTest {
         target: Temperature
     ): AreaWithDevicesView {
         val areaDto = anAreaWithDevicesView(sensors = sensorDtos, actuators = heaterDtos)
-        temperatureSettingsRepository.givenSetting(AreaTemperatureSetting(areaDto.uuid, target, emptySet()))
+        areaHeatingProfilesRepository.givenFollows(areaDto.uuid, aHeatingProfile(defaultTemperature = target))
         return areaDto
     }
 

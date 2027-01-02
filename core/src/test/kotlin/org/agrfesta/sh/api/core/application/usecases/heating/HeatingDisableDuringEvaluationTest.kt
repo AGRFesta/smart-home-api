@@ -12,14 +12,13 @@ import org.agrfesta.sh.api.core.application.ports.outbounds.heating.HeatingEvalu
 import org.agrfesta.sh.api.core.application.ports.outbounds.home.HomeStateRefreshPublisher
 import org.agrfesta.sh.api.core.domain.commons.Temperature
 import org.agrfesta.sh.api.core.domain.devices.Provider
+import org.agrfesta.sh.api.domain.aHeatingProfile
 import org.agrfesta.sh.api.domain.aSensor
 import org.agrfesta.sh.api.domain.anActuator
-import org.agrfesta.sh.api.domain.anAreaTemperatureSetting
 import org.agrfesta.sh.api.domain.anAreaWithDevicesView
-import org.agrfesta.sh.api.utils.FakeAreasRepository
+import org.agrfesta.sh.api.utils.FakeAreaHeatingProfilesRepository
 import org.agrfesta.sh.api.utils.FakeDevicesRepository
 import org.agrfesta.sh.api.utils.FakeHeatingSettingsRepository
-import org.agrfesta.sh.api.utils.FakeTemperatureSettingsRepository
 import org.agrfesta.test.mothers.aThermoHygroDataValue
 import org.junit.jupiter.api.Test
 import java.time.LocalDateTime
@@ -35,7 +34,7 @@ class HeatingDisableDuringEvaluationTest {
         every { provider } returns Provider.SWITCHBOT
     }
     private val areasWithDevicesRepository: AreasWithDevicesRepository = mockk()
-    private val temperatureSettingsRepository = FakeTemperatureSettingsRepository(FakeAreasRepository())
+    private val areaHeatingProfilesRepository = FakeAreaHeatingProfilesRepository()
     private val timeProvider: TimeProvider = mockk()
     private val homeStateRefreshPublisher: HomeStateRefreshPublisher = mockk(relaxUnitFun = true)
 
@@ -44,7 +43,7 @@ class HeatingDisableDuringEvaluationTest {
     private val evaluation = EvaluateHeatingStateService(
         registeredDeviceDrivers,
         areasWithDevicesRepository,
-        aScheduleFinderWithoutProfiles(temperatureSettingsRepository),
+        AreaHeatingScheduleFinder(areaHeatingProfilesRepository),
         heatingSettings,
         timeProvider,
         heatingActuationLock,
@@ -99,12 +98,9 @@ class HeatingDisableDuringEvaluationTest {
         devicesRepository.givenDevice(sensorDto, heaterDto)
         val area = anAreaWithDevicesView(sensors = listOf(sensorDto), actuators = listOf(heaterDto))
         every { areasWithDevicesRepository.getAllAreasWithDevices() } returns listOf(area).right()
-        temperatureSettingsRepository.givenSetting(
-            anAreaTemperatureSetting(
-                areaId = area.uuid,
-                defaultTemperature = Temperature.of("21"),
-                temperatureSchedule = emptySet()
-            )
+        areaHeatingProfilesRepository.givenFollows(
+            area.uuid,
+            aHeatingProfile(defaultTemperature = Temperature.of("21"))
         )
         return heater
     }
